@@ -51,8 +51,8 @@ There is no login or usage limit. Add both before offering it to companies or tu
 
 ## Three-minute demonstration
 
-1. The sample is loaded when the app opens. Click Investigate. The left side opens checkout.py at the acquire call, marked in yellow. Open checkout.log there and compare its error lines.
-2. Drag the Timeline slider from two to four events. The log on the left follows. The last successful order occupies the final slot. Use Calls to trace checkout to save_order, which is marked red as a possible leak. Select a box to see its callers and calls.
+1. Scroll through the opening, then click Open this case. Each bone of the spine on the left is a part of the log, and the broken one is where the errors start. The code opens at the acquire call, marked in yellow. Open checkout.log and compare its error lines.
+2. Drag the Timeline slider from two to four events. The log and the spine follow. The last successful order occupies the final slot. Use Calls to trace checkout to save_order, which is marked red as a possible leak. Select a box to see its callers and calls.
 3. Discuss competing explanations such as slow writes. The log alone cannot prove a leak.
 4. Open Repair and click Check this repair. The fake pool has two slots. Compare success counts and connections still held after a failed write. This tests repaired.py, a reviewed reference matching the displayed diff, independent of model suggestions.
 5. Download the Markdown or JSON report. In Files, add another small source file and its .log, or paste an error. Load the sample brings the first case back.

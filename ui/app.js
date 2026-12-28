@@ -70,6 +70,7 @@ function show(next, animate) {
   $('view').replaceChildren(...draw[view]().flat().filter(Boolean))
   if (changed) (narrow.matches ? window : $('paper')).scrollTo(0, 0)
   if (changed && ['diagnosis', 'calls', 'repair'].includes(view) && proof()) jump(proof(), {focus:false, sheet:false})
+  ribbon()
   if (animate && changed) $('view').animate([{opacity:0, transform:calm.matches ? 'none' : 'translateY(6px)'}, {opacity:1, transform:'none'}], {duration:200, easing:'cubic-bezier(.23,1,.32,1)'})
 }
 
@@ -79,10 +80,65 @@ function marks() {
   if (!r) return m
   for (const [ref] of r.locations) m[ref] = 'The error points here'
   for (const s of r.suspects) { const p = /^(.*:\d+) · /.exec(s); if (p) m[p[1]] = 'No release found for this connection' }
+  const first = r.events.find(e => e[2] == 'error')
+  if (first && !Object.keys(m).length) m[first[0]] = 'The first error'
   return m
 }
 /* The line that best shows the failure. */
 const proof = () => r && (r.locations[0]?.[0] || Object.keys(marks())[0] || r.events.find(e => e[2] == 'error')?.[0])
+/* Light colouring for source code: comments, text, common keywords. Times in a log are dimmed. */
+const WORDS = 'abstract|and|as|async|await|begin|break|case|catch|class|const|continue|def|defer|do|elif|else|end|enum|except|export|extends|false|final|finally|fn|for|from|fun|func|function|go|guard|if|impl|import|in|interface|is|lateinit|let|match|module|mut|namespace|new|nil|none|not|null|or|override|package|private|protected|pub|public|raise|return|self|static|struct|super|switch|this|throw|throws|true|try|type|undefined|union|use|using|val|var|void|when|while|with|yield|select|update|insert|set|where|commit'
+function paint(name, text) {
+  if (isLog(name)) { const m = /^\s*\[?\d{4}-\d\d-\d\d[T ][\d:.,]+(?:Z|[+-]\d\d:?\d\d)?\]?/.exec(text); return m ? [el('s', {}, m[0]), text.slice(m[0].length)] : [text] }
+  if (text.length > 400) return [text]
+  const hash = /\.(py|rb|sh|bash|ps1|pl|pm|r|jl|ex|exs|ya?ml|toml|tf)$/i.test(name), note = hash ? '#.*' : /\.(sql|lua|hs)$/i.test(name) ? '--.*' : '\\/\\/.*|\\/\\*.*'
+  const find = new RegExp(`(${note})|("(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*'|\`[^\`]*\`)|\\b(${WORDS})\\b`, 'gi'), out = []
+  let from = 0
+  for (const m of text.matchAll(find)) { out.push(text.slice(from, m.index), el(m[1] ? 'i' : m[2] ? 'q' : 'b', {}, m[0])); from = m.index + m[0].length }
+  return [...out, text.slice(from)]
+}
+const isLog = name => /\.(log|txt|json|out|err)$/i.test(name) || !/\.\w+$/.test(name)
+
+/* ---------- the spine: the log in the column on the left ---------- */
+let bones = []                                   // for each vertebra, the log lines it stands for
+function buildSpine(scan) {
+  if (!Spine || document.getElementById('bench').hidden) return
+  if (narrow.matches) return Spine.off()
+  const logs = Object.keys(files).filter(isLog), rows = r ? r.events.map(e => [e[0], e[2], e[3]]) :
+    (logs.length ? logs : Object.keys(files)).flatMap(n => files[n].split(/\r?\n/).map((t, i) => [`${n}:${i + 1}`, 'info', t]).filter(x => x[2].trim()))
+  const n = Math.max(5, Math.min(26, rows.length))
+  bones = Array.from({length:n}, (_, i) => rows.length < n ? rows.slice(i, i + 1) : rows.slice(Math.floor(i * rows.length / n), Math.floor((i + 1) * rows.length / n)))
+  const worst = b => b.some(x => x[1] == 'error') ? 2 : b.some(x => x[1] == 'warn') ? 1 : 0, levels = bones.map(worst)
+  Spine.bench($('column').getBoundingClientRect(), levels, levels.indexOf(2), scan)
+}
+const keyLine = b => b && (b.find(x => x[1] == 'error') || b.find(x => x[1] == 'warn') || b[0])
+function lightBone(ref) { Spine?.light(ref ? bones.findIndex(b => b.some(x => x[0] == ref)) : -1) }
+$('column').onpointermove = e => {
+  if (!Spine) return
+  const i = Spine.near(e.clientY), line = keyLine(bones[i]), box = $('column').getBoundingClientRect()
+  Spine.light(i); Spine.turn((e.clientX - box.left) / box.width - .5)
+  $('tip').classList.toggle('on', !!line)
+  if (line) { $('tip').textContent = (bones[i].length > 1 ? `${count(bones[i].length, 'line')} from ${place(bones[i][0][0])}: ` : `${place(line[0])}: `) + line[2].replace(/^\s*\[?\d{4}-\d\d-\d\d[T ][\d:.,]+Z?\]?\s*/, '').slice(0, 130); $('tip').style.transform = `translateY(${Math.round(Spine.rowY(i) - box.top - 18)}px)` }
+}
+$('column').onpointerleave = () => { Spine?.light(-1); Spine?.turn(0); $('tip').classList.remove('on') }
+$('column').onclick = e => { const line = Spine && keyLine(bones[Spine.near(e.clientY)]); if (line) jump(line[0]) }
+
+/* ---------- the ribbon: joins the marked line to the finding ---------- */
+let ribbonDue = 0
+function ribbon() {
+  if (ribbonDue) return
+  ribbonDue = requestAnimationFrame(() => {
+    ribbonDue = 0
+    const path = $('ribbon').firstElementChild, slab = document.querySelector('.slab.hit'), line = $('lines').querySelector('.marked')
+    if (!slab || !line || narrow.matches) return path.setAttribute('d', '')
+    const box = $('ribbon').getBoundingClientRect(), pane = $('lines').getBoundingClientRect(), top = $('tabs').getBoundingClientRect().bottom, w = box.width
+    const hold = (v, a, b) => Math.min(b, Math.max(a, v)), a = line.getBoundingClientRect(), b = slab.getBoundingClientRect()
+    let a1 = hold(a.top, pane.top, pane.bottom - 4) - box.top, a2 = Math.max(a1 + 4, hold(a.bottom, pane.top + 4, pane.bottom) - box.top)
+    const b1 = hold(b.top, top, box.bottom) - box.top, b2 = hold(b.bottom, top, box.bottom) - box.top
+    path.setAttribute('d', b2 - b1 < 1 ? '' : `M-1 ${a1}C${w * .55} ${a1} ${w * .45} ${b1} ${w + 1} ${b1}V${b2}C${w * .45} ${b2} ${w * .55} ${a2} -1 ${a2}Z`)
+  })
+}
+$('lines').addEventListener('scroll', ribbon, {passive:true}); $('paper').addEventListener('scroll', ribbon, {passive:true})
 function drawFilm(fresh) {
   const names = Object.keys(files)
   if (!(open in files)) open = names[0] || ''
@@ -94,12 +150,12 @@ function drawFilm(fresh) {
     const ref = `${open}:${i + 1}`, why = marked[ref]
     if (i % 200 == 0) chunks.push(el('div', {className:'chunk'}))
     const line = el('div', {className:['ln', level[ref], why && 'marked'].filter(Boolean).join(' '), 'data-ref':ref, tabIndex:-1},
-      el('span', {}, i + 1), el('code', {}, text || ' ', why && el('span', {className:'why'}, why)))
+      el('span', {}, i + 1), el('code', {}, text ? paint(open, text) : ' ', why && el('span', {className:'why'}, why)))
     if (why && fresh && !calm.matches) requestAnimationFrame(() => {       // the marker is drawn once, when the finding arrives
       line.animate([{clipPath:'inset(0 100% 0 0)'}, {clipPath:'inset(0 0 0 0)'}], {duration:420, delay:140, fill:'backwards', easing:'cubic-bezier(.77,0,.175,1)'}) })
     chunks.at(-1).append(line)
   })
-  $('lines').replaceChildren(...chunks)
+  $('lines').replaceChildren(...chunks); ribbon()
 }
 function lineAt(ref) { return $('lines').querySelector(`[data-ref="${CSS.escape(ref)}"]`) }
 
@@ -111,6 +167,7 @@ function jump(ref, {focus = true, sheet = true, follow = false} = {}) {
   if (sheet && narrow.matches) openFilm()
   const line = lineAt(ref)
   if (!line) return
+  lightBone(follow ? ref : null)
   const near = Math.abs(line.getBoundingClientRect().top - $('lines').getBoundingClientRect().top) < 1600
   $('lines').querySelector('.now')?.classList.remove('now')
   if (follow) { line.classList.add('now'); return line.scrollIntoView({block:'nearest'}) }
@@ -122,7 +179,8 @@ let before = null
 function openFilm() { if (!document.body.classList.contains('filmopen')) before = document.activeElement; document.body.classList.add('filmopen'); $('paper').inert = true; document.querySelector('header').inert = true; $('closefilm').focus({preventScroll:true}) }
 function closeFilm() { document.body.classList.remove('filmopen'); $('paper').inert = false; document.querySelector('header').inert = false; if (before?.isConnected) before.focus({preventScroll:true}) }
 $('closefilm').onclick = closeFilm
-narrow.onchange = closeFilm
+narrow.onchange = () => { closeFilm(); buildSpine() }
+addEventListener('resize', () => { Spine?.resized(); buildSpine(); ribbon() })
 addEventListener('keydown', e => { if (e.key == 'Escape' && document.body.classList.contains('filmopen')) closeFilm() })
 
 const refLink = ref => isFileRef(ref) ? button(place(ref), () => jump(ref), 'link') : el('span', {}, 'Guide: ' + ref)
@@ -132,10 +190,12 @@ const pointer = (ref, code) => el('button', {type:'button', className:'pointer',
 function setFiles(next, isCustom) {
   stop?.abort(); turn++; busy(false); reading = null
   files = next; custom = isCustom; r = verification = null; open = sentTo = ''; view = 'files'; pasting = false; engineChanged()
-  say(''); drawFilm(); drawTabs(); show('files')
+  const arrived = enter()
+  say(''); drawFilm(); drawTabs(); show('files'); buildSpine()
+  if (arrived) $('view').focus({preventScroll:true})
 }
 async function sample() {
-  try { setFiles(await (await fetch('/sample')).json(), false) }
+  try { setFiles(await (await fetch('/sample')).json(), false); return true }
   catch { say(silent('reload this page')) }
 }
 async function take(list, replace) {
@@ -192,7 +252,7 @@ async function investigate() {
     view = 'diagnosis'; drawTabs(); show('diagnosis')
     const first = proof()
     if (first) open = splitRef(first)[0]
-    drawFilm(true)
+    drawFilm(true); buildSpine(true)
     if (first) jump(first, {focus:false, sheet:false})
     if (!model) return say(r.notes.join(' '))
     sentTo = model; engineChanged(); busy(true, true); tick()
@@ -227,13 +287,13 @@ const draw = {
       setFiles({...next, [name]:area.value}, true)
     }
     return [
-      el('h2', {}, 'What failed?'),
+      el('div', {className:'target'}, el('h2', {}, custom && Object.keys(files).length ? 'Add more evidence' : 'Open a case'),
       el('p', {className:'lead'}, 'Add the log and the code around the failure.' + (narrow.matches ? '' : ' You can drop files anywhere on this page.')),
       el('div', {className:'row'}, button('Add files', () => $('pickfiles').click(), 'btn main'), button('Open folder', () => $('pickfolder').click()),
         button('Paste an error', () => { pasting = !pasting; show('files'); if (pasting) $('pasted').focus() })),
       pasting && el('div', {className:'paste'}, el('label', {htmlFor:'pasted'}, 'Error message, stack trace or log'), area,
-        el('div', {className:'row'}, button('Use this text', usePaste, 'btn main'), button('Cancel', () => { pasting = false; show('files') }))),
-      el('ul', {className:'files'}, Object.entries(files).map(([name, text]) => el('li', {},
+        el('div', {className:'row'}, button('Use this text', usePaste, 'btn main'), button('Cancel', () => { pasting = false; show('files') })))),
+      Object.keys(files).length > 0 && el('ul', {className:'files'}, Object.entries(files).map(([name, text]) => el('li', {},
         button(name, () => jump(name + ':1'), 'link'), el('small', {}, count(text.replace(/\n$/, '').split('\n').length, 'line')),
         el('button', {type:'button', className:'icon', 'aria-label':`Remove ${name}`, title:'Remove', onclick:() => { const {[name]:_, ...rest} = files; setFiles(rest, true) },
           innerHTML:'<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg>'})))),
@@ -247,21 +307,21 @@ const draw = {
     const codeAt = ref => { const [n, l] = splitRef(ref); return (files[n] || '').split(/\r?\n/)[l - 1]?.trim() || '' }
     const spots = r.locations.length ? r.locations.slice(0, 4) : leak ? [[`${leak[1]}:${leak[2]}`, codeAt(`${leak[1]}:${leak[2]}`)]] : []
     return [
-      el('h2', {}, r.cause),
+      el('div', {className:'slab' + (spots.length || firstError ? ' hit' : '')}, el('h2', {}, r.cause),
       el('p', {className:'lead'}, leak ? `${leak[3]} takes a connection, and no line gives it back.` :
         spots.length ? `The error points to ${spots.length == 1 ? 'this line' : 'these lines'}.` :
         firstError ? ['The first error is at ', refLink(firstError[0]), '. No uploaded code matches it.'] :
         r.errors ? 'The errors are in the middle of a long log, and no uploaded code matches them. Cut the log down to the part around the failure.' : 'No error lines were found in these files.'),
-      spots.map(([ref, code]) => pointer(ref, code)),
+      spots.map(([ref, code]) => pointer(ref, code))),
       el('p', {className:'note'}, `Read ${count(r.total, 'log line')} and found ${count(r.errors, 'error line')}. ` +
         (Object.keys(files).some(n => n.endsWith('.py')) ? `Mapped ${count(r.edges.length, 'Python call')}.` : '')),
-      el('div', {className:'block'}, el('h3', {}, 'How it got there'),
+      el('div', {className:'block'}, el('h2', {}, 'How it got there'),
         reading && el('p', {className:'reading'}, el('span', {}, `${reading.name} is reading the evidence. Until then, this is the answer from the rules.`), el('b', {id:'elapsed', 'aria-hidden':'true'}, '0 s')),
         el('dl', {className:'steps'}, Object.entries(r.agents).map(([role, a]) => el('div', {},
           el('dt', {}, el('h3', {}, ROLES[role] || role), el('small', {}, `${role}, ${engineName(a.engine)}`)),
           el('dd', {}, a.finding, a.evidence?.length && el('div', {className:'refs'}, a.evidence.map(refLink)),
             role == 'Recovery engineer' && (r.demo || a.patch) && el('div', {className:'refs'}, button('See the repair', () => show('repair', true), 'link'))))))),
-      r.retrieval.length && el('div', {className:'block'}, el('h3', {style:'margin-bottom:12px'}, 'What it looked at'),
+      r.retrieval.length && el('div', {className:'block'}, el('h2', {style:'margin-bottom:14px'}, 'What it looked at'),
         r.retrieval.map(([ref, text]) => el('details', {}, el('summary', {}, isFileRef(ref) ? `${splitRef(ref)[0]}, from line ${splitRef(ref)[1]}` : `Guide: ${ref}`), isFileRef(ref) ? el('pre', {}, text) : el('p', {}, text))))]
   },
 
@@ -279,7 +339,7 @@ const draw = {
     })
     const bars = r.events.map(e => el('i', {className:e[2]})), caption = el('p', {className:'caption', 'aria-hidden':'true'}), list = el('ul', {className:'events'})
     const range = el('input', {id:'slider', type:'range', min:0, max:n, value:n, 'aria-label':'Show events up to'})
-    const set = () => { const v = +range.value; bars.forEach((b, i) => b.classList.toggle('on', i < v)); list.replaceChildren(...rows.slice(0, v)); range.setAttribute('aria-valuetext', `${v} of ${n} events`); rest(); if (v) jump(r.events[v - 1][0], {focus:false, sheet:false, follow:true}) }
+    const set = () => { const v = +range.value; bars.forEach((b, i) => b.classList.toggle('on', i < v)); list.replaceChildren(...rows.slice(0, v)); range.setAttribute('aria-valuetext', `${v} of ${n} events`); rest(); if (v && view == 'timeline') jump(r.events[v - 1][0], {focus:false, sheet:false, follow:true}) }
     const rest = () => { caption.textContent = `Showing ${range.value} of ${n} events` }
     const at = x => { const box = strip.getBoundingClientRect(); return Math.min(n - 1, Math.max(0, Math.floor((x - box.left - 9) / (box.width - 18) * n))) }
     const strip = el('div', {className:'bars', 'aria-hidden':'true', onpointermove:e => { caption.textContent = r.events[at(e.clientX)][3] }, onpointerleave:rest,
@@ -296,7 +356,7 @@ const draw = {
     for (const [f, c, at] of r.edges) { const key = `${f}, ${place(at)}`; by.set(key, [...(by.get(key) || []), c]) }
     drawCalls(box, info)
     return [el('h2', {}, 'Who calls what'), el('p', {className:'lead'}, 'Dashed boxes are outside your files. Names are read from the code, so they can differ when it runs.'), box, info,
-      el('div', {className:'block'}, el('h3', {style:'margin-bottom:12px'}, 'Every call'), [...by].map(([key, list]) => el('details', {}, el('summary', {}, key), el('p', {}, list.join(', ')))))]
+      el('div', {className:'block'}, el('h2', {style:'margin-bottom:14px'}, 'Every call'), [...by].map(([key, list]) => el('details', {}, el('summary', {}, key), el('p', {}, list.join(', ')))))]
   },
 
   repair() {
@@ -376,19 +436,19 @@ function layoutCalls(edges, suspects) {
   columns.forEach((column, x) => {
     const mean = n => { const p = n.in.filter(l => !l.back); return p.length ? p.reduce((s, l) => s + l.from.y, 0) / p.length : 0 }
     if (x) column.sort((a, b) => mean(a) - mean(b))
-    column.forEach((n, i) => { n.x = 18 + x * 200; n.y = 18 + i * 64 })
+    column.forEach((n, i) => { n.x = 18 + x * 176; n.y = 18 + i * 64 })
   })
-  return {nodes:[...nodes.values()], links:[...links.values()], width:columns.length * 200, height:20 + 64 * Math.max(0, ...columns.map(c => c.length))}
+  return {nodes:[...nodes.values()], links:[...links.values()], width:columns.length * 176 + 4, height:20 + 64 * Math.max(0, ...columns.map(c => c.length))}
 }
 function drawCalls(box, info) {
-  const g = layoutCalls(r.edges, r.suspects), W = 164, H = 46
+  const g = layoutCalls(r.edges, r.suspects), W = 146, H = 46
   const make = (tag, attrs, parent, text) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; parent.append(e); return e }
   const short = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s
   const svg = make('svg', {width:g.width, height:g.height, viewBox:`0 0 ${g.width} ${g.height}`, role:'group', 'aria-label':'Call map'}, box)
   const marker = make('marker', {id:'arrow', viewBox:'0 0 8 8', refX:8, refY:4, markerWidth:9, markerHeight:9, markerUnits:'userSpaceOnUse', orient:'auto'}, make('defs', {}, svg)); make('path', {d:'M0 0L8 4L0 8z', fill:'context-stroke'}, marker)
   for (const l of g.links) {
     const x1 = l.from.x + W, y1 = l.from.y + H / 2, x2 = l.to.x, y2 = l.to.y + H / 2, low = n => n.y + H
-    l.el = make('path', {class:'wire', d:l.back ? `M${l.from.x + 120} ${low(l.from)}C${l.from.x + 120} ${low(l.from) + 22} ${l.to.x + 50} ${low(l.to) + 22} ${l.to.x + 50} ${low(l.to)}` : `M${x1} ${y1}C${x1 + 24} ${y1} ${x2 - 24} ${y2} ${x2} ${y2}`, 'marker-end':'url(#arrow)'}, svg)
+    l.el = make('path', {class:'wire', d:l.back ? `M${l.from.x + 106} ${low(l.from)}C${l.from.x + 106} ${low(l.from) + 22} ${l.to.x + 50} ${low(l.to) + 22} ${l.to.x + 50} ${low(l.to)}` : `M${x1} ${y1}C${x1 + 24} ${y1} ${x2 - 24} ${y2} ${x2} ${y2}`, 'marker-end':'url(#arrow)'}, svg)
   }
   const names = (ls, end) => ls.map(l => l[end].name + (l.count > 1 ? ` (${l.count} times)` : '')).join(', ')
   let picked = null
@@ -408,8 +468,8 @@ function drawCalls(box, info) {
     n.el = make('g', {class:'node' + (n.suspect ? ' suspect' : n.external ? ' external' : ''), transform:`translate(${n.x} ${n.y})`, tabindex:0, role:'button', 'aria-pressed':false}, svg)
     make('title', {}, n.el, n.name)
     make('rect', {width:W, height:H, rx:5}, n.el)
-    make('text', {x:11, y:20}, n.el, short(n.name, 18))
-    make('text', {x:11, y:36, class:'where'}, n.el, n.suspect ? 'Possible leak' : n.external ? 'Outside your files' : short(place(n.at), 24))
+    make('text', {x:11, y:20}, n.el, short(n.name, 16))
+    make('text', {x:11, y:36, class:'where'}, n.el, n.suspect ? 'Possible leak' : n.external ? 'Outside your files' : short(place(n.at), 21))
     n.el.onclick = () => select(n)
     n.el.onkeydown = e => { if (e.key == 'Enter' || e.key == ' ') { e.preventDefault(); select(n) } }
     n.el.onpointerenter = e => { if (e.pointerType == 'mouse') light(n) }
@@ -426,4 +486,17 @@ fetch('/options').then(x => x.json()).then(o => {
   for (const m of o.models) { engines[m.id] = m; const e = new Option(m.label.replace(' · ', ': ').replace(/openai\/|google\/|z-ai\/|openrouter\/|:free/g, '') + (m.ready ? '' : ' (needs a key)'), m.id); e.disabled = !m.ready; remote.append(e) }
   $('engine').append(remote, local); engineChanged()
 }).catch(e => console.error('Could not set up the model list:', e))
-drawTabs(); drawFilm(); sample()
+/* ---------- the opening and the way in ---------- */
+function enter() {
+  if (!$('bench').hidden) return
+  $('intro').hidden = true; $('bench').hidden = false; scrollTo(0, 0)
+  if (location.hash != '#case') history.pushState(null, '', '#case')
+  return true
+}
+function leave() { closeFilm(); $('bench').hidden = true; $('intro').hidden = false; scrollTo(0, 0); if (Spine) { Spine.scroll(0); Spine.hero() } document.querySelector('[data-enter]').focus({preventScroll:true}) }
+$('home').onclick = () => { history.pushState(null, '', location.pathname); leave() }
+addEventListener('popstate', () => location.hash == '#case' ? ($('bench').hidden && (enter(), Object.keys(files).length ? buildSpine() : sample())) : leave())
+addEventListener('scroll', () => { if (!$('intro').hidden) Spine?.scroll(scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight)) }, {passive:true})
+for (const b of document.querySelectorAll('[data-enter]')) b.onclick = async () => { if (b.dataset.enter == 'own') return setFiles({}, true); if (await sample()) investigate() }
+drawTabs(); drawFilm()
+if (location.hash == '#case') sample(); else { $('intro').hidden = false; Spine?.hero() }

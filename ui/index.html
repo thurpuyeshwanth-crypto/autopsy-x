@@ -4,39 +4,72 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AUTOPSY X</title>
-<meta name="color-scheme" content="light dark">
+<meta name="description" content="Drop in a log and the code. AUTOPSY X shows the line that broke your software, and the proof.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a1a30">
 <link rel="icon" href="/ui/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/ui/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/ui/style.css">
+<script src="/ui/spine.js" defer></script>
 <script src="/ui/app.js" defer></script>
 </head>
 <body>
-<header>
-  <h1>Autopsy X</h1>
-  <form id="runform">
-    <label class="sr" for="engine">Who investigates</label>
-    <select id="engine"><option value="">Rules only, no AI</option></select>
-    <label class="sr" for="model">Ollama model name</label>
-    <input id="model" hidden placeholder="qwen2.5-coder:7b" autocomplete="off" spellcheck="false">
-    <button id="run" class="go">Investigate</button>
-  </form>
-</header>
-<main>
-  <section id="film" aria-label="Your files">
-    <div class="filmbar">
-      <div id="filetabs" role="tablist" aria-label="Files"></div>
-      <button id="closefilm" type="button">Close</button>
+<canvas id="xray" aria-hidden="true"></canvas>
+
+<div id="intro">
+  <section class="shot first">
+    <h1 class="giant">Autopsy X</h1>
+    <div class="say">
+      <p class="big">Drop in the log and the code. It shows the line that broke your software, and the proof.</p>
+      <div class="row"><button type="button" class="btn main" data-enter="own">Open a case</button><button type="button" class="btn" data-enter="sample">See it work</button></div>
     </div>
-    <div id="lines" role="tabpanel" aria-label="File contents" tabindex="0"></div>
+    <p class="cue">Scroll to go inside</p>
   </section>
-  <section id="paper" aria-label="Investigation">
-    <p id="privacy" hidden></p>
-    <div id="tabs" role="tablist" aria-label="Investigation"></div>
-    <p id="status" role="status"></p>
-    <div id="view" role="tabpanel" tabindex="-1"></div>
+  <section class="shot">
+    <div class="say"><h2>This is a log.</h2><p class="big">Each bone is a stretch of it, first line at the top. In healthy software, every piece rests on the last one.</p></div>
   </section>
-</main>
-<div id="drop" aria-hidden="true">Drop to add these files</div>
+  <section class="shot">
+    <div class="say"><h2>Trouble starts small.</h2><p class="big">A warning slips by. Everything still works, so nobody looks.</p></div>
+  </section>
+  <section class="shot">
+    <div class="say"><h2>Then one line gives way.</h2>
+      <p class="big">A shop's checkout takes a database connection and never gives it back. Two orders later, nothing can be sold.</p>
+      <p class="culprit"><code>conn = pool.acquire()</code></p>
+      <div class="row"><button type="button" class="btn main" data-enter="sample">Open this case</button><button type="button" class="btn" data-enter="own">Use my own files</button></div>
+    </div>
+  </section>
+</div>
+
+<div id="bench" hidden>
+  <header>
+    <button id="home" type="button" title="Back to the opening">Autopsy X</button>
+    <form id="runform">
+      <label class="sr" for="engine">Who investigates</label>
+      <select id="engine"><option value="">Rules only, no AI</option></select>
+      <label class="sr" for="model">Ollama model name</label>
+      <input id="model" hidden placeholder="qwen2.5-coder:7b" autocomplete="off" spellcheck="false">
+      <button id="run" class="go">Investigate</button>
+    </form>
+  </header>
+  <main>
+    <div id="column" aria-hidden="true"><p id="tip"></p></div>
+    <section id="film" aria-label="Your files">
+      <div class="filmbar">
+        <div id="filetabs" role="tablist" aria-label="Files"></div>
+        <button id="closefilm" type="button">Close</button>
+      </div>
+      <div id="lines" role="tabpanel" aria-label="File contents" tabindex="0"></div>
+    </section>
+    <svg id="ribbon" aria-hidden="true"><path/></svg>
+    <section id="paper" aria-label="Investigation">
+      <div id="tabs" role="tablist" aria-label="Investigation"></div>
+      <p id="privacy" hidden></p>
+      <p id="status" role="status"></p>
+      <div id="view" role="tabpanel" tabindex="-1"></div>
+    </section>
+  </main>
+</div>
+<div id="drop" aria-hidden="true">Drop to open the case</div>
 <input id="pickfiles" type="file" multiple hidden>
 <input id="pickfolder" type="file" webkitdirectory hidden>
 </body>
