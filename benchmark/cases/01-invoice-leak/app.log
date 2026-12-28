@@ -1,0 +1,27 @@
+2026-03-14T02:10:07Z INFO worker started, pool size 2
+2026-03-14T02:10:14Z INFO GET /invoices/1 200
+2026-03-14T02:10:21Z INFO GET /invoices/2 200
+2026-03-14T02:10:28Z ERROR GET /invoices/3 500
+Traceback (most recent call last):
+  File "invoices.py", line 8, in handle_request
+    return load_invoice(pool, invoice_id)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "invoices.py", line 2, in load_invoice
+    conn = pool.getconn()
+           ^^^^^^^^^^^^^^
+  File "/srv/venv/lib/dbpool.py", line 7, in acquire
+    if self.busy >= self.size: raise TimeoutError(f'connection pool exhausted, waited {timeout}s')
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TimeoutError: connection pool exhausted, waited 30s
+2026-03-14T02:10:35Z ERROR GET /invoices/4 500
+Traceback (most recent call last):
+  File "invoices.py", line 8, in handle_request
+    return load_invoice(pool, invoice_id)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "invoices.py", line 2, in load_invoice
+    conn = pool.getconn()
+           ^^^^^^^^^^^^^^
+  File "/srv/venv/lib/dbpool.py", line 7, in acquire
+    if self.busy >= self.size: raise TimeoutError(f'connection pool exhausted, waited {timeout}s')
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TimeoutError: connection pool exhausted, waited 30s

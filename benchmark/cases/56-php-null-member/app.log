@@ -1,0 +1,6 @@
+2026-03-14T02:10:07Z INFO GET /invoice/9
+PHP Fatal error:  Uncaught Error: Call to a member function total() on null in /srv/app/invoice.php:3
+Stack trace:
+#0 /srv/app/index.php(14): total(NULL)
+#1 {main}
+  thrown in /srv/app/invoice.php on line 3

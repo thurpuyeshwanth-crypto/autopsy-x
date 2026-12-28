@@ -1,0 +1,4 @@
+2026-03-14T02:10:07Z INFO queue worker started
+terminate called after throwing an instance of 'std::out_of_range'
+  what():  vector::_M_range_check: __n (which is 0) >= this->size() (which is 0)
+Aborted (core dumped)

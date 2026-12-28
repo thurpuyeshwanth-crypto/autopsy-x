@@ -1,0 +1,6 @@
+2026-03-14T02:10:07Z INFO report requested
+panic: runtime error: index out of range [3] with length 3
+
+goroutine 19 [running]:
+app/report.Last(...)
+	/srv/app/report.go:4

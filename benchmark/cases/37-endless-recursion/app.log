@@ -1,0 +1,14 @@
+2026-03-14T02:10:07Z INFO folder scan started
+2026-03-14T02:10:14Z ERROR folder scan stopped
+Traceback (most recent call last):
+  File "folders.py", line 2, in depth
+    return 1 + depth(folder["parent"])
+               ^^^^^^^^^^^^^^^^^^^^^^^
+  File "folders.py", line 2, in depth
+    return 1 + depth(folder["parent"])
+               ^^^^^^^^^^^^^^^^^^^^^^^
+  File "folders.py", line 2, in depth
+    return 1 + depth(folder["parent"])
+               ^^^^^^^^^^^^^^^^^^^^^^^
+  [Previous line repeated 995 more times]
+RecursionError: maximum recursion depth exceeded

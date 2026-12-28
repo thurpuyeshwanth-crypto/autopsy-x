@@ -1,0 +1,7 @@
+2026-03-14T02:10:07Z INFO GET /tasks
+2026-03-14T02:10:14Z ERROR GET /tasks 500
+Traceback (most recent call last):
+  File "tasks.py", line 6, in open_tasks
+    return db.execute("SELECT * FROM tasks WHERE done = 0").fetchall()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: no such table: tasks

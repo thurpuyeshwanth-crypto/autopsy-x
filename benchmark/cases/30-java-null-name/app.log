@@ -1,0 +1,4 @@
+2026-03-14T02:10:07Z INFO greeting service started
+Exception in thread "main" java.lang.NullPointerException: Cannot invoke "String.length()" because the return value of "java.util.Map.get(Object)" is null
+	at Greeting.nameLength(Greeting.java:5)
+	at Greeting.main(Greeting.java:9)

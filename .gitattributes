@@ -1,0 +1,3 @@
+# Windows needs these line endings in the start file
+Start.bat text eol=crlf
+*.woff2 binary

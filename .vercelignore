@@ -1,0 +1,12 @@
+# Upload only what the website and the web connector need. Never the .env file.
+/*
+!/api
+!/plugin
+!/sample
+!/ui
+!/app.py
+!/models.py
+!/repaired.py
+!/requirements.txt
+!/vercel.json
+__pycache__

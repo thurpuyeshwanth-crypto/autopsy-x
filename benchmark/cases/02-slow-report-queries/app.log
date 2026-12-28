@@ -1,0 +1,13 @@
+2026-03-14T02:10:07Z INFO report worker started, pool size 2
+2026-03-14T02:10:14Z WARN slow query 28411 ms: SELECT * FROM orders WHERE month = 1
+2026-03-14T02:10:21Z WARN slow query 29077 ms: SELECT * FROM orders WHERE month = 2
+2026-03-14T02:10:28Z ERROR monthly report for 3 not produced
+Traceback (most recent call last):
+  File "reports.py", line 2, in monthly_report
+    conn = pool.acquire()
+           ^^^^^^^^^^^^^^
+  File "/srv/venv/lib/dbpool.py", line 7, in acquire
+    if self.busy >= self.size: raise TimeoutError(f'connection pool exhausted, waited {timeout}s')
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TimeoutError: connection pool exhausted, waited 30s
+2026-03-14T02:10:35Z INFO connections returned, pool busy 0/2

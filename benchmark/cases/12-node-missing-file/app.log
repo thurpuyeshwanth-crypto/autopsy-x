@@ -1,0 +1,5 @@
+2026-03-14T02:10:07Z INFO node v22 starting server.js
+Error: ENOENT: no such file or directory, open '/etc/app/policy.yaml'
+    at Object.openSync (node:fs:561:18)
+    at loadPolicy (/srv/server.js:4:13)
+2026-03-14T02:10:14Z INFO process exited with code 1

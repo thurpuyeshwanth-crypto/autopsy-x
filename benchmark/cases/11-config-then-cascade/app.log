@@ -1,0 +1,22 @@
+2026-03-14T02:10:07Z INFO mailer starting
+2026-03-14T02:10:14Z ERROR mailer did not start
+Traceback (most recent call last):
+  File "mailer.py", line 7, in start_mailer
+    return load_template("receipt.html")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "mailer.py", line 2, in load_template
+    with open("templates/" + name) as handle:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'templates/receipt.html'
+2026-03-14T02:10:21Z ERROR checkout 310: upstream mailer connection refused, attempt 2
+2026-03-14T02:10:28Z ERROR checkout 311: upstream mailer connection refused, attempt 3
+2026-03-14T02:10:35Z ERROR checkout 312: upstream mailer connection refused, attempt 1
+2026-03-14T02:10:42Z ERROR checkout 313: upstream mailer connection refused, attempt 2
+2026-03-14T02:10:49Z ERROR checkout 314: upstream mailer connection refused, attempt 3
+2026-03-14T02:10:56Z ERROR checkout 315: upstream mailer connection refused, attempt 1
+2026-03-14T02:11:03Z ERROR checkout 316: upstream mailer connection refused, attempt 2
+2026-03-14T02:11:10Z ERROR checkout 317: upstream mailer connection refused, attempt 3
+2026-03-14T02:11:17Z ERROR checkout 318: upstream mailer connection refused, attempt 1
+2026-03-14T02:11:24Z ERROR checkout 319: upstream mailer connection refused, attempt 2
+2026-03-14T02:11:31Z ERROR checkout 320: upstream mailer connection refused, attempt 3
+2026-03-14T02:11:38Z ERROR checkout 321: upstream mailer connection refused, attempt 1

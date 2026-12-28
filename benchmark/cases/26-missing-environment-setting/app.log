@@ -1,0 +1,11 @@
+2026-03-14T02:10:07Z INFO release 77 starting
+2026-03-14T02:10:14Z ERROR release 77 did not start
+Traceback (most recent call last):
+  File "boot.py", line 9, in boot
+    return database_url()
+           ^^^^^^^^^^^^^^
+  File "boot.py", line 5, in database_url
+    return os.environ["BILLING_DATABASE_URL"]
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 679, in __getitem__
+KeyError: 'BILLING_DATABASE_URL'

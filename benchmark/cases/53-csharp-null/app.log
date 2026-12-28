@@ -1,0 +1,3 @@
+2026-03-14T02:10:07Z INFO request GET /orders
+Unhandled exception. System.NullReferenceException: Object reference not set to an instance of an object.
+   at Shop.Orders.Count(Customer customer) in /srv/app/Orders.cs:line 5

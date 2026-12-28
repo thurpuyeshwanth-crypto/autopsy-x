@@ -1,0 +1,12 @@
+{
+  "name": "autopsy-tools",
+  "description": "AUTOPSY X software failure investigation",
+  "owner": { "name": "AUTOPSY X" },
+  "plugins": [
+    {
+      "name": "autopsy",
+      "source": "./plugin",
+      "description": "Investigate software failures from logs and source code."
+    }
+  ]
+}

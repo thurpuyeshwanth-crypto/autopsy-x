@@ -1,0 +1,13 @@
+2026-03-14T02:10:07Z INFO pool size 2
+2026-03-14T02:10:14Z INFO traffic 14 req/s
+2026-03-14T02:10:21Z WARN traffic 212 req/s
+2026-03-14T02:10:28Z ERROR cart 881 not saved
+Traceback (most recent call last):
+  File "cart.py", line 2, in save_cart
+    with pool.acquire() as conn:
+         ^^^^^^^^^^^^^^
+  File "/srv/venv/lib/dbpool.py", line 7, in acquire
+    if self.busy >= self.size: raise TimeoutError(f'connection pool exhausted, waited {timeout}s')
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TimeoutError: connection pool exhausted, waited 30s
+2026-03-14T02:10:35Z INFO pool busy 0/2

@@ -1,0 +1,4 @@
+2026-03-14T02:10:07Z INFO feed opened
+Swift/ContiguousArrayBuffer.swift:600: Fatal error: Index out of range
+Current stack trace:
+0    App    0x000000010 newest(_:) + 88 at /srv/app/Feed.swift:2

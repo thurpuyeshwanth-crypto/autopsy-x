@@ -1,0 +1,4 @@
+2026-03-14T02:10:07Z INFO nightly backup started
+2026-03-14T02:10:14Z WARN /var/backups 97% used
+2026-03-14T02:10:21Z ERROR write_backup aborted: OSError: [Errno 28] No space left on device
+2026-03-14T02:10:28Z INFO nightly backup stopped

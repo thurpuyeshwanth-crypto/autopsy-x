@@ -1,0 +1,11 @@
+2026-03-14T02:10:07Z INFO ledger writer started
+2026-03-14T02:10:14Z WARN statement waited 25 s for a table lock
+2026-03-14T02:10:21Z ERROR entry 77 not written
+Traceback (most recent call last):
+  File "ledger.py", line 2, in post_entry
+    conn = pool.getconn()
+           ^^^^^^^^^^^^^^
+  File "/srv/venv/lib/dbpool.py", line 20, in acquire
+    if self.busy >= self.size: raise TimeoutError(f'connection pool exhausted, waited {timeout}s')
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TimeoutError: connection pool exhausted, waited 30s

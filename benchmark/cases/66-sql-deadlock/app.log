@@ -1,0 +1,3 @@
+2026-03-14T02:10:07Z ERROR deadlock detected
+DETAIL:  Process 812 waits for ShareLock on transaction 5511; blocked by process 813.
+HINT:  See server log for query details.

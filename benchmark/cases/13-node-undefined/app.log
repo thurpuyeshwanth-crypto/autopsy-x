@@ -1,0 +1,4 @@
+2026-03-14T02:10:07Z INFO GET /basket
+TypeError: Cannot read properties of undefined (reading 'name')
+    at firstItem (/srv/basket.js:2:26)
+2026-03-14T02:10:14Z INFO GET /basket 500

@@ -1,0 +1,4 @@
+2026-03-14T02:10:07Z INFO resize batch of 4200 images
+2026-03-14T02:10:14Z WARN rss 7.6 GiB of 8 GiB
+kernel: Out of memory: Killed process 4117 (python) total-vm:9120044kB
+2026-03-14T02:10:21Z INFO supervisor restarted worker

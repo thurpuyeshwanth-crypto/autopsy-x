@@ -1,0 +1,3 @@
+2026-03-14T02:10:07Z INFO price sync started
+java.lang.ClassCastException: class java.lang.String cannot be cast to class java.lang.Integer (java.lang.String and java.lang.Integer are in module java.base of loader 'bootstrap')
+	at com.shop.Prices.first(Prices.java:5)

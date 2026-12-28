@@ -1,0 +1,4 @@
+2026-03-14T02:10:07Z INFO screen opened
+Exception in thread "main" kotlin.UninitializedPropertyAccessException: lateinit property user has not been initialized
+	at Session.greeting(Session.kt:4)
+	at MainKt.main(Main.kt:4)

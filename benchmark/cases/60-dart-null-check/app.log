@@ -1,0 +1,6 @@
+2026-03-14T02:10:07Z INFO app opened
+Unhandled exception:
+Null check operator used on a null value
+#0      main (file:////srv/app/user.dart:4:20)
+#1      _delayEntrypointInvocation.<anonymous closure> (dart:isolate-patch/isolate_patch.dart:313:19)
+#2      _RawReceivePort._handleMessage (dart:isolate-patch/isolate_patch.dart:192:12)

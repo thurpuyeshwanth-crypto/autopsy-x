@@ -1,0 +1,6 @@
+2026-03-14T02:10:07Z INFO go test ./... started
+=== RUN   TestRecoversFromPanic
+--- PASS: TestRecoversFromPanic (0.00s)
+PASS
+ok  	app	0.412s
+2026-03-14T02:10:14Z INFO 0 failures, 0 panics

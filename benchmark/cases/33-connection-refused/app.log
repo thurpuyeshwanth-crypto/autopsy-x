@@ -1,0 +1,11 @@
+2026-03-14T02:10:07Z INFO cache client starting
+2026-03-14T02:10:14Z ERROR cache client stopped
+Traceback (most recent call last):
+  File "cache.py", line 5, in connect_cache
+    return socket.create_connection((host, port), timeout=5)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/socket.py", line 851, in create_connection
+    raise exceptions[0]
+  File "/usr/lib/python3.11/socket.py", line 836, in create_connection
+    sock.connect(sa)
+ConnectionRefusedError: [WinError 10061] No connection could be made because the target machine actively refused it

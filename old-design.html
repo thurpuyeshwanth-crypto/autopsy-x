@@ -1,0 +1,142 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>AUTOPSY X • Incident lab</title>
+<style>
+*{box-sizing:border-box}body{background:#0a0e12;color:#edf3f6;font:15px/1.55 system-ui;margin:0}main,header{max-width:1190px;margin:auto;padding:22px 4%}header,.row,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #263238}strong{font-size:20px;letter-spacing:3px}i,small,code,label{font:12px monospace;letter-spacing:1px;color:#6ce4c4}small{color:#98abb8}header i{margin-left:auto}h1{font-size:clamp(29px,5vw,53px);letter-spacing:-2px;line-height:1.1;margin:14px 0}h2{font-size:20px;margin:6px 0 15px}p{color:#acbbc7;margin:7px 0 16px}section,article,details{border:1px solid #29353e;background:#11181e;border-radius:12px;padding:20px;margin:12px 0}section{background:radial-gradient(ellipse at right top,#183832,transparent 60%),#11181e;padding:28px}button,input,select,.upload{background:#19232b;border:1px solid #34414b;color:#e1ecf2;font:600 13px system-ui;letter-spacing:0;border-radius:7px;padding:11px 15px;cursor:pointer}button:hover,.upload:hover,button.active{border-color:#66eac6;color:#66eac6}button.primary{background:#70e7c3;color:#071e19;border:none}button:disabled{opacity:.55}nav{margin:23px 0;gap:7px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:12px}.grid article{margin:0;min-width:0}pre{font:13px/1.7 monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:#c4d7e2;margin:8px 0}summary{cursor:pointer}b{font-weight:600}article{overflow-wrap:anywhere}.error,.bad{color:#ff918b}.warn{color:#f3bf6d}.event{padding:12px;border-left:2px solid currentColor;margin:6px 0;background:#11181e}.event small{display:block}.metric{font:26px monospace;display:block;color:#fff}#state{margin:15px 0;overflow-wrap:anywhere}input{max-width:200px}select{max-width:min(100%,330px)}#intro{padding:24px 0 8px}.right{margin-left:auto}#strip{display:flex;gap:4px;height:44px;align-items:end;margin:22px 0}#strip span{flex:1;background:currentColor;border-radius:3px;opacity:.8}.info{color:#6ce4c4}#out{padding-bottom:40px}
+#graph{color-scheme:dark;overflow:auto;max-height:560px;border:1px solid #29353e;border-radius:12px;background:#0d1318}#graph svg{display:block}.node{cursor:pointer;outline:none}.node rect{fill:#14231f;stroke:#6ce4c4}.node text{font:12px monospace;fill:#edf3f6}.node .where{font-size:10px;fill:#98abb8}.external rect{fill:#161e25;stroke:#526470;stroke-dasharray:4 3}.suspect rect{fill:#2b1817;stroke:#ff918b}.suspect .where{fill:#ff918b}.node:hover rect,.node:focus-visible rect,.node[aria-pressed=true] rect{stroke-width:2.5}.link{fill:none;stroke:#526470;stroke-width:1.4}.link.on{stroke:#6ce4c4;stroke-width:2}.dim{opacity:.25}
+</style>
+<header><strong><i>◈</i> AUTOPSY <i>X</i></strong><i>● LOCAL WORKSPACE</i></header>
+<main><div id=intro><small>INCIDENT LAB &nbsp; / &nbsp; 01</small><h1>Software failure intelligence</h1><p>Trace a failure from the first warning to a tested repair.</p></div>
+<section><div class=row><code id=caseName> AUT-2048 &nbsp; / &nbsp; SAMPLE INCIDENT</code><button class=right id=reset>Load sample</button></div>
+<h2 id=title>Checkout requests are timing out</h2>
+<div id=state></div>
+<div class=row><label class=upload>＋ Add files<input hidden id=files multiple type=file></label><button id=folder>Open folder</button><input type=file hidden webkitdirectory id=dir><select id=engine aria-label="Who investigates"><option value="">Offline rules · no AI</option></select><input id=model hidden placeholder="qwen2.5-coder:7b" aria-label="Local Ollama model"><button class="primary right" id=run>Run investigation →</button></div>
+<p style="font-size:12px;margin:12px 0 0"><span id=privacy></span> Reads logs and source code in most languages. The call graph covers Python only. Remove secrets before upload.</p></section>
+<div id=status role=status></div><div id=results hidden><div id=metrics class=grid></div><nav id=tabs></nav><div id=out></div></div>
+<script>
+const $=id=>document.getElementById(id),esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),pre=v=>'<pre>'+esc(v)+'</pre>'
+let files={},r,custom=false,verification=null,types=[]
+const engines={}
+const privacy=()=>{
+ const v=$('engine').value,m=engines[v]
+ $('model').hidden=v!='ollama'
+ $('privacy').textContent=m?'Online: your logs and code are sent to this service, with passwords and keys removed where recognised. '+m.privacy+' Do not use it for confidential files.':v=='ollama'?'Runs on this computer. Nothing is sent online.':'Runs on this computer without AI.'
+}
+fetch('/options').then(x=>x.json()).then(o=>{
+ types=o.types;$('files').accept=types.join()
+ const online=document.createElement('optgroup');online.label='Online, free tier'
+ for(const m of o.models){engines[m.id]=m;const e=new Option(m.label+(m.ready?'':' (add '+m.key+' to .env)'),m.id);e.disabled=!m.ready;online.append(e)}
+ const local=document.createElement('optgroup');local.label='On this computer';local.append(new Option('Ollama model','ollama'))
+ $('engine').append(online,local);privacy()
+})
+$('engine').onchange=privacy
+function showFiles(){
+ $('state').textContent=Object.keys(files).join('   ·   ')
+ $('results').hidden=true;$('status').textContent=''
+ $('caseName').textContent=custom?'LOCAL INCIDENT':'AUT-2048 / SAMPLE INCIDENT'
+ $('title').textContent=custom?'Project evidence':'Checkout requests are timing out'
+}
+async function reset(){files=await (await fetch('/sample')).json();custom=false;showFiles()}
+$('reset').onclick=reset;reset()
+$('folder').onclick=()=>$('dir').click()
+for(const id of ['files','dir'])$(id).onchange=async e=>{
+ const list=[...e.target.files].filter(f=>types.some(t=>f.name.toLowerCase().endsWith(t))&&!/(^|\/)(node_modules|venv|\.venv|\.git)\//.test(f.webkitRelativePath))
+ e.target.value=''
+ const next=custom&&id=='files'?{...files}:{}
+ if(!list.length||list.length>30||list.reduce((s,f)=>s+f.size,0)>500000)return $('status').textContent='Select 1–30 supported files under 500 KB.'
+ for(const f of list)next[f.webkitRelativePath||f.name]=await f.text()
+ files=next;custom=true;showFiles()
+}
+function download(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+$('run').onclick=async()=>{
+ $('results').hidden=true;$('status').textContent='Investigating… Models can take from seconds to several minutes.'
+ const controls=['run','files','folder','reset','engine'];controls.forEach(k=>$(k).disabled=true)
+ try{
+ const res=await fetch('/investigate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({files,model:$('engine').value=='ollama'?$('model').value.trim():$('engine').value})})
+ const data=await res.json();if(!res.ok)throw Error(data.detail)
+ r=data;verification=null;$('results').hidden=false;$('status').textContent=r.notes.join(' ')
+ $('metrics').innerHTML=[['LOG EVENTS',r.total],['ERROR LINES',r.errors],['CALL EDGES',r.edges.length]].map(([k,v])=>'<article><small>'+k+'</small><span class=metric>'+v+'</span></article>').join('')
+ $('tabs').replaceChildren()
+ for(const t of ['Findings','Timeline','Call graph','Repair','Evidence','Report']){
+ let b=document.createElement('button');b.textContent=t;b.onclick=()=>{for(let x of $('tabs').children)x.className='';b.className='active';render(t)};$('tabs').append(b)}
+ $('tabs').firstChild.click()
+ }catch(e){$('status').textContent=e.message}finally{controls.forEach(k=>$(k).disabled=false)}
+}
+// Turns [caller, target, 'file:line'] edges into positioned nodes and links.
+function layoutCalls(edges,suspects){
+ const nodes=new Map(),links=new Map(),byName=new Map()
+ for(const [f,,at] of edges){const key=f+' · '+at;if(!nodes.has(key)){const n={key,name:f,at,file:at.slice(0,at.lastIndexOf(':')),line:+at.slice(at.lastIndexOf(':')+1),out:[],in:[]};nodes.set(key,n);byName.set(f,[...(byName.get(f)||[]),n])}}
+ for(const s of suspects){const m=/^(.*):(\d+) · (\S+) /.exec(s);if(!m)continue
+  const n=(byName.get(m[3])||[]).filter(x=>x.file==m[1]&&x.line<=+m[2]).pop();if(n)n.suspect=s}
+ for(const [f,c,at] of edges){
+  const from=nodes.get(f+' · '+at),same=byName.get(c.replace(/^(self|cls)\./,''))||[],local=same.filter(x=>x.file==from.file)
+  let to=local.length==1?local[0]:same.length==1?same[0]:null
+  if(!to){const key='external '+c;to=nodes.get(key)||{key,name:c,external:true,out:[],in:[]};nodes.set(key,to)}
+  const id=from.key+'\n'+to.key
+  if(links.has(id))links.get(id).count++;else{const l={from,to,count:1};links.set(id,l);from.out.push(l);to.in.push(l)}
+ }
+ const state=new Map(),order=[]
+ const visit=n=>{state.set(n,1);for(const l of n.out){if(state.get(l.to)==1)l.back=true;else if(!state.has(l.to))visit(l.to)}state.set(n,2);order.unshift(n)}
+ for(const n of [...nodes.values()].sort((a,b)=>a.in.length-b.in.length))if(!state.has(n))visit(n)
+ const columns=[]
+ for(const n of order){n.col=Math.max(0,...n.in.filter(l=>!l.back).map(l=>l.from.col+1));(columns[n.col]=columns[n.col]||[]).push(n)}
+ columns.forEach((column,x)=>{
+  const mean=n=>{const p=n.in.filter(l=>!l.back);return p.length?p.reduce((s,l)=>s+l.from.y,0)/p.length:0}
+  if(x)column.sort((a,b)=>mean(a)-mean(b))
+  column.forEach((n,i)=>{n.x=20+x*250;n.y=20+i*62})
+ })
+ return {nodes:[...nodes.values()],links:[...links.values()],width:columns.length*250-10,height:20+62*Math.max(0,...columns.map(c=>c.length))}
+}
+function drawCalls(box,info){
+ const g=layoutCalls(r.edges,r.suspects),make=(tag,attrs,parent,text)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;parent.append(e);return e}
+ const short=(s,n)=>s.length>n?s.slice(0,n-1)+'…':s
+ const svg=make('svg',{width:g.width,height:g.height,viewBox:'0 0 '+g.width+' '+g.height,role:'group','aria-label':'Call graph'},box)
+ const marker=make('marker',{id:'arrow',viewBox:'0 0 8 8',refX:8,refY:4,markerWidth:9,markerHeight:9,markerUnits:'userSpaceOnUse',orient:'auto'},make('defs',{},svg));make('path',{d:'M0 0L8 4L0 8z',fill:'#7f95a3'},marker)
+ for(const l of g.links){
+  const x1=l.from.x+200,y1=l.from.y+22,x2=l.to.x,y2=l.to.y+22
+  l.el=make('path',{class:'link',d:l.back?`M${l.from.x+150} ${l.from.y+44}C${l.from.x+150} ${l.from.y+66} ${l.to.x+50} ${l.to.y+66} ${l.to.x+50} ${l.to.y+44}`:`M${x1} ${y1}C${x1+25} ${y1} ${x2-25} ${y2} ${x2} ${y2}`,'marker-end':'url(#arrow)'},svg)
+ }
+ const names=(ls,end)=>ls.map(l=>l[end].name+(l.count>1?' ×'+l.count:'')).join(', ')||'none found'
+ const select=n=>{
+  const near=new Set([n,...n.out.map(l=>l.to),...n.in.map(l=>l.from)])
+  for(const m of g.nodes){m.el.classList.toggle('dim',!near.has(m));m.el.setAttribute('aria-pressed',m==n)}
+  for(const l of g.links){l.el.classList.toggle('dim',l.from!=n&&l.to!=n);l.el.classList.toggle('on',l.from==n||l.to==n)}
+  info.textContent=[n.name+' · '+(n.external?'outside the uploaded functions':n.at),'Called by: '+names(n.in,'from'),n.external?'':'Calls: '+names(n.out,'to'),n.suspect||''].filter(Boolean).join('\n')
+ }
+ for(const n of g.nodes){
+  n.el=make('g',{class:'node'+(n.suspect?' suspect':n.external?' external':''),transform:`translate(${n.x} ${n.y})`,tabindex:0,role:'button','aria-pressed':false},svg)
+  make('title',{},n.el,n.name+(n.external?' (external)':' '+n.at))
+  make('rect',{width:200,height:44,rx:7},n.el)
+  make('text',{x:11,y:18},n.el,short(n.name,24))
+  make('text',{x:11,y:34,class:'where'},n.el,n.suspect?'⚠ possible leak':n.external?'external call':n.at.length>28?'…'+n.at.slice(-27):n.at)
+  n.el.onclick=()=>select(n);n.el.onkeydown=e=>{if(e.key=='Enter'||e.key==' '){e.preventDefault();select(n)}}
+ }
+}
+function render(t){
+ const o=$('out'),a=r.agents['Recovery engineer']
+ if(t=='Findings')o.innerHTML='<section><code>RULE-BASED LEAD</code><h2>'+esc(r.cause)+'</h2>'+pre([...r.locations.map(l=>'Error points to '+l[0]+'\n    '+l[1]),...r.suspects].join('\n'))+'<small>Analysis took '+r.seconds+' s · Check hypotheses against the evidence.</small></section>'+Object.entries(r.agents).map(([k,v],i)=>'<article><code>0'+(i+1)+' / '+esc(v.engine)+'</code><h2>'+k+'</h2>'+pre(v.finding)+'<small>'+esc((v.evidence||[]).join(' · '))+'</small></article>').join('')
+ if(t=='Timeline'){
+ o.innerHTML='<h2>Incident replay</h2><p>Assumes a shared time zone. Undated lines, such as stack traces, stay with the line above. Up to 250 lines shown.</p><input type=range id=slider min=0 max='+r.events.length+' value='+r.events.length+'><div id=strip></div><div id=lines></div>'
+ $('slider').oninput=()=>{let rows=r.events.slice(0,+$('slider').value);$('strip').innerHTML=rows.map(e=>'<span class='+e[2]+' style="height:'+({info:30,warn:65,error:100}[e[2]])+'%"></span>').join('');$('lines').innerHTML=rows.map(e=>'<div class="event '+e[2]+'"><small>'+esc(e[0])+'</small>'+esc(e[3])+'</div>').join('')||'No events'};$('slider').oninput()
+ }
+ if(t=='Call graph'){
+ o.innerHTML='<h2>Python call graph</h2><p>Select a function to see its callers and calls. Dashed boxes are outside the uploaded functions, red marks a possible leak. Static names may resolve differently at runtime.</p>'+(r.edges.length?'<div id=graph></div><pre id=picked role=status>Nothing selected.</pre><h2>All calls</h2>':'')
+ const map=new Map()
+ for(const [f,c,id] of r.edges){const key=f+' · '+id;if(!map.has(key))map.set(key,[]);map.get(key).push(c)}
+ for(const [key,targets] of map)o.innerHTML+='<details><summary>'+esc(key)+'</summary>'+targets.map(x=>'<div class=event>↳ <code>'+esc(x)+'</code></div>').join('')+'</details>'
+ if(map.size)drawCalls($('graph'),$('picked'));else o.innerHTML+='No Python function calls found.'
+ }
+ if(t=='Repair'){
+ o.innerHTML=r.demo?'<h2>Reference repair · checkout.py</h2><div class=grid><article><small class=bad>BEFORE</small>'+pre(r.original)+'</article><article><code>AFTER</code>'+pre(r.fixed)+'</article></div><p>Finally returns the connection even when the write raises an exception.</p><button class=primary id=test>Replay 4 orders + failed write</button> <button id=patch>Save patch</button><div id=checks></div>':'<h2>Repair plan</h2>'+pre(a.finding)
+ if(a.patch||a.test)o.innerHTML+='<article><small>MODEL DRAFT · UNVERIFIED</small>'+pre(a.patch)+pre(a.test)+'</article>'
+ if(r.demo){
+ $('patch').onclick=()=>download('checkout.patch',r.diff)
+ const display=()=>{$('checks').innerHTML=Object.entries(verification).map(([k,v])=>'<article><b>'+k+'</b>'+pre(v.orders.join(' → ')+'\nBusy connections: '+v.busy+' · After failed write: '+v.after_exception)+'</article>').join('')}
+ if(verification)display()
+ $('test').onclick=async()=>{verification=await (await fetch('/verify')).json();if($('checks'))display()}
+ }}
+ if(t=='Evidence')o.innerHTML='<h2>Retrieved context</h2><p>Guide entries matching the errors · file excerpts by keyword overlap</p>'+r.retrieval.map(([k,v])=>'<article><code>'+esc(k)+'</code>'+pre(v)+'</article>').join('')+Object.entries(files).map(([k,v])=>'<details><summary>'+esc(k)+'</summary>'+pre(v.split('\n').map((l,i)=>(i+1)+'  '+l).join('\n'))+'</details>').join('')
+ if(t=='Report'){
+ const report=['# AUTOPSY X / '+(r.demo?'AUT-2048':'Local incident'),new Date().toISOString(),Object.keys(files).join(', '),'## Preliminary diagnosis',r.cause,...r.notes,...Object.entries(r.agents).map(([k,v])=>'## '+k+' ('+v.engine+')\n'+v.finding+'\n'+(v.evidence||[]).join(', ')+'\n'+(v.patch||'')+'\n'+(v.test||'')),'## Timeline (up to 250 entries)',...r.events.map(e=>e[0]+' '+e[3]),'## Retrieved evidence',...r.retrieval.map(x=>x.join('\n')),r.diff,'## Reference replay',verification?JSON.stringify(verification,null,2):'Not run','Review all generated suggestions manually.'].join('\n\n')
+ o.innerHTML='<button id=md>Download Markdown</button> <button id=json>Download JSON</button><article>'+pre(report)+'</article>'
+ $('md').onclick=()=>download('incident.md',report);$('json').onclick=()=>download('incident.json',JSON.stringify({...r,verification},null,2))
+ }}
+</script></main></html>

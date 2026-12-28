@@ -1,0 +1,15 @@
+2026-03-14T02:10:07Z INFO router started
+2026-03-14T02:10:14Z ERROR route: KeyError: 'region'
+2026-03-14T02:10:21Z WARN routing table unavailable
+2026-03-14T02:10:28Z ERROR delivery 40 failed: TypeError: 'NoneType' object is not iterable
+2026-03-14T02:10:35Z ERROR delivery 41 failed: TypeError: 'NoneType' object is not iterable
+2026-03-14T02:10:42Z ERROR delivery 42 failed: TypeError: 'NoneType' object is not iterable
+2026-03-14T02:10:49Z ERROR delivery 43 failed: TypeError: 'NoneType' object is not iterable
+2026-03-14T02:10:56Z ERROR delivery 44 failed: TypeError: 'NoneType' object is not iterable
+2026-03-14T02:11:03Z ERROR delivery 45 failed: TypeError: 'NoneType' object is not iterable
+2026-03-14T02:11:10Z ERROR delivery 46 failed: TypeError: 'NoneType' object is not iterable
+2026-03-14T02:11:17Z ERROR delivery 47 failed: TypeError: 'NoneType' object is not iterable
+2026-03-14T02:11:24Z ERROR delivery 48 failed: TypeError: 'NoneType' object is not iterable
+2026-03-14T02:11:31Z ERROR delivery 49 failed: TypeError: 'NoneType' object is not iterable
+2026-03-14T02:11:38Z ERROR delivery 50 failed: TypeError: 'NoneType' object is not iterable
+2026-03-14T02:11:45Z ERROR delivery 51 failed: TypeError: 'NoneType' object is not iterable

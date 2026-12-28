@@ -1,0 +1,5 @@
+2026-12-28T09:12:00Z INFO Checkout A received
+2026-12-28T09:12:01Z INFO A saved · pool busy 1/2
+2026-12-28T09:12:02Z WARN B saved · pool busy 2/2
+2026-12-28T09:12:03Z ERROR Checkout C failed · TimeoutError: connection pool exhausted
+2026-12-28T09:12:04Z ERROR Checkout D failed · TimeoutError: connection pool exhausted

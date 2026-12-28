@@ -1,0 +1,10 @@
+2026-03-14T02:10:07Z INFO GET /products/7 200
+2026-03-14T02:10:14Z ERROR GET /products/8 500
+Traceback (most recent call last):
+  File "ratings.py", line 6, in product_page
+    return {"name": product["name"], "rating": average(product["scores"])}
+                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "ratings.py", line 2, in average
+    return sum(scores) / len(scores)
+           ~~~~~~~~~~~~^~~~~~~~~~~~~
+ZeroDivisionError: division by zero

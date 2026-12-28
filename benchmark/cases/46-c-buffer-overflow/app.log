@@ -1,0 +1,5 @@
+2026-03-14T02:10:07Z INFO nightly sanitizer run
+==4021==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x602000000015 at pc 0x7f1c
+WRITE of size 6 at 0x602000000015 thread T0
+    #0 0x7f1c in strcpy (/lib/libasan.so.8+0x5d1c)
+    #1 0x4011f2 in copy_name /srv/app/name.c:6

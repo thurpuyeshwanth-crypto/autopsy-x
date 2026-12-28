@@ -1,0 +1,4 @@
+2026-03-14T02:10:07Z INFO starting gateway
+thread 'main' panicked at src/main.rs:2:17:
+called `Option::unwrap()` on a `None` value
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

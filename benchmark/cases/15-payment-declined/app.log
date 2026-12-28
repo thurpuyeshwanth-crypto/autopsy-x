@@ -1,0 +1,3 @@
+2026-03-14T02:10:07Z INFO POST /pay order 5521
+2026-03-14T02:10:14Z ERROR Payment declined at the gateway, reason: insufficient funds
+2026-03-14T02:10:21Z INFO customer asked for another card

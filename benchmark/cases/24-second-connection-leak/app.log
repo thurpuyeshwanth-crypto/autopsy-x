@@ -1,0 +1,12 @@
+2026-03-14T02:10:07Z INFO archive job started, pool size 3
+2026-03-14T02:10:14Z INFO table a archived
+2026-03-14T02:10:21Z INFO table b archived
+2026-03-14T02:10:28Z ERROR table c not archived
+Traceback (most recent call last):
+  File "copy_rows.py", line 3, in copy_rows
+    target = pool.acquire()
+             ^^^^^^^^^^^^^^
+  File "/srv/venv/lib/dbpool.py", line 20, in acquire
+    if self.busy >= self.size: raise TimeoutError(f'connection pool exhausted, waited {timeout}s')
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TimeoutError: connection pool exhausted, waited 30s

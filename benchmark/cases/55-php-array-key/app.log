@@ -1,0 +1,3 @@
+2026-03-14T02:10:07Z INFO POST /signup
+PHP Warning:  Undefined array key "email" in /srv/app/signup.php on line 3
+2026-03-14T02:10:14Z INFO POST /signup 500

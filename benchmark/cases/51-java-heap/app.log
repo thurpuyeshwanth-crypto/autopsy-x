@@ -1,0 +1,3 @@
+2026-03-14T02:10:07Z INFO export of 9000 rows
+Exception in thread "export-1" java.lang.OutOfMemoryError: Java heap space
+	at com.shop.Export.load(Export.java:7)

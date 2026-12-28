@@ -1,0 +1,14 @@
+2026-03-14T02:10:07Z INFO metrics job started
+2026-03-14T02:10:14Z WARN active requests 350, usual 40
+2026-03-14T02:10:21Z ERROR user count skipped
+Traceback (most recent call last):
+  File "db.py", line 6, in count_users
+    conn = connect(pool)
+           ^^^^^^^^^^^^^
+  File "db.py", line 2, in connect
+    return pool.acquire()
+           ^^^^^^^^^^^^^^
+  File "/srv/venv/lib/dbpool.py", line 20, in acquire
+    if self.busy >= self.size: raise TimeoutError(f'connection pool exhausted, waited {timeout}s')
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TimeoutError: connection pool exhausted, waited 30s

@@ -1,0 +1,7 @@
+2026-03-14T02:10:07Z INFO service starting in /srv/app/releases/42
+2026-03-14T02:10:14Z ERROR startup aborted
+Traceback (most recent call last):
+  File "settings.py", line 5, in load_settings
+    with open(path) as handle:
+         ^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'config/settings.json'

@@ -1,0 +1,6 @@
+2026-03-14T02:10:07Z INFO deployed image build 118
+2026-03-14T02:10:14Z ERROR chart job stopped
+Traceback (most recent call last):
+  File "charts.py", line 2, in render
+    import plotlib_pro
+ModuleNotFoundError: No module named 'plotlib_pro'

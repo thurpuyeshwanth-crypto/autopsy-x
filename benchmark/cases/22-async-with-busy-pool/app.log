@@ -1,0 +1,26 @@
+2026-03-14T02:10:07Z INFO search service ready, pool size 2
+2026-03-14T02:10:14Z WARN 41 searches waiting
+2026-03-14T02:10:21Z ERROR search failed
+Traceback (most recent call last):
+  File "search.py", line 10, in search
+    return asyncio.run(query(pool, text))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/asyncio/runners.py", line 190, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/asyncio/base_events.py", line 654, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "search.py", line 5, in query
+    async with pool.acquire() as conn:
+  File "/srv/venv/lib/dbpool.py", line 70, in __aenter__
+    async def __aenter__(s): s.c = Pool.acquire(outer, timeout); return s.c
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/srv/venv/lib/dbpool.py", line 20, in acquire
+    if self.busy >= self.size: raise TimeoutError(f'connection pool exhausted, waited {timeout}s')
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TimeoutError: connection pool exhausted, waited 30s
+2026-03-14T02:10:28Z INFO 0 searches waiting

@@ -1,0 +1,2 @@
+2026-03-14T02:10:07Z INFO audit writer started as user app
+2026-03-14T02:10:14Z ERROR append_audit: PermissionError: [Errno 13] Permission denied: '/var/log/audit.log'

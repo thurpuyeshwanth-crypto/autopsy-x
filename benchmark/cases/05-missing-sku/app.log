@@ -1,0 +1,14 @@
+2026-03-14T02:10:07Z INFO POST /orders
+2026-03-14T02:10:14Z INFO order 100 accepted
+2026-03-14T02:10:21Z ERROR POST /orders 500
+Traceback (most recent call last):
+  File "orders.py", line 6, in order_total
+    return sum(line_total(i, prices) for i in order["items"])
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "orders.py", line 6, in <genexpr>
+    return sum(line_total(i, prices) for i in order["items"])
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "orders.py", line 2, in line_total
+    return prices[item["sku"]] * item["qty"]
+                  ~~~~^^^^^^^
+KeyError: 'sku'

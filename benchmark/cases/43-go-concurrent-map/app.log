@@ -1,0 +1,6 @@
+2026-03-14T02:10:07Z WARN traffic 900 req/s
+fatal error: concurrent map writes
+
+goroutine 211 [running]:
+app/cache.Count({0xc0000a4010, 0x5})
+	/srv/app/cache.go:6 +0x5c

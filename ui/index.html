@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AUTOPSY X</title>
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/ui/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/ui/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/ui/style.css">
+<script src="/ui/app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>Autopsy X</h1>
+  <form id="runform">
+    <label class="sr" for="engine">Who investigates</label>
+    <select id="engine"><option value="">Rules only, no AI</option></select>
+    <label class="sr" for="model">Ollama model name</label>
+    <input id="model" hidden placeholder="qwen2.5-coder:7b" autocomplete="off" spellcheck="false">
+    <button id="run" class="go">Investigate</button>
+  </form>
+</header>
+<main>
+  <section id="film" aria-label="Your files">
+    <div class="filmbar">
+      <div id="filetabs" role="tablist" aria-label="Files"></div>
+      <button id="closefilm" type="button">Close</button>
+    </div>
+    <div id="lines" role="tabpanel" aria-label="File contents" tabindex="0"></div>
+  </section>
+  <section id="paper" aria-label="Investigation">
+    <p id="privacy" hidden></p>
+    <div id="tabs" role="tablist" aria-label="Investigation"></div>
+    <p id="status" role="status"></p>
+    <div id="view" role="tabpanel" tabindex="-1"></div>
+  </section>
+</main>
+<div id="drop" aria-hidden="true">Drop to add these files</div>
+<input id="pickfiles" type="file" multiple hidden>
+<input id="pickfolder" type="file" webkitdirectory hidden>
+</body>
+</html>

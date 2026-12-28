@@ -1,0 +1,784 @@
+{
+  "01-invoice-leak": {
+    "group": "covered",
+    "expected": "Possible connection leak",
+    "accept": "leak|(not|never|without).{0,30}(releas|return|putconn)",
+    "key_lines": [
+      "app.log:15",
+      "app.log:27"
+    ],
+    "leaks": [
+      "invoices.py:2"
+    ],
+    "set": "first"
+  },
+  "02-slow-report-queries": {
+    "group": "covered",
+    "expected": "Pool exhaustion",
+    "accept": "slow|long.running|capacity|pool.{0,20}(size|small)",
+    "key_lines": [
+      "app.log:2",
+      "app.log:3",
+      "app.log:12"
+    ],
+    "leaks": [],
+    "set": "first"
+  },
+  "03-small-pool-context-manager": {
+    "group": "covered",
+    "expected": "Pool exhaustion",
+    "accept": "capacity|pool.{0,20}(size|small)|concurren|traffic|spike",
+    "key_lines": [
+      "app.log:12"
+    ],
+    "leaks": [],
+    "set": "first"
+  },
+  "04-export-leak": {
+    "group": "covered",
+    "expected": "Possible connection leak",
+    "accept": "leak|(not|never|without).{0,30}(releas|return)",
+    "key_lines": [
+      "app.log:12"
+    ],
+    "leaks": [
+      "export.py:5"
+    ],
+    "set": "first"
+  },
+  "05-missing-sku": {
+    "group": "covered",
+    "expected": "Missing key",
+    "accept": "sku|missing.{0,15}key|key.{0,15}missing",
+    "key_lines": [
+      "app.log:14"
+    ],
+    "leaks": [],
+    "set": "first"
+  },
+  "06-unknown-user": {
+    "group": "covered",
+    "expected": "Null value",
+    "accept": "none|null|optional|not found",
+    "key_lines": [
+      "app.log:7"
+    ],
+    "leaks": [],
+    "set": "first"
+  },
+  "07-empty-ratings": {
+    "group": "covered",
+    "expected": "Zero denominator",
+    "accept": "zero|empty|no (ratings|scores)",
+    "key_lines": [
+      "app.log:10"
+    ],
+    "leaks": [],
+    "set": "first"
+  },
+  "08-config-path": {
+    "group": "covered",
+    "expected": "Missing file",
+    "accept": "(file|config|path|settings).{0,40}(missing|not found|not exist|wrong)|missing.{0,20}(file|config)|working directory",
+    "key_lines": [
+      "app.log:7"
+    ],
+    "leaks": [],
+    "set": "first"
+  },
+  "09-missing-dependency": {
+    "group": "covered",
+    "expected": "Import failure",
+    "accept": "(module|package|dependency).{0,40}(missing|not installed|not found)|install",
+    "key_lines": [
+      "app.log:6"
+    ],
+    "leaks": [],
+    "set": "first"
+  },
+  "10-string-quantity": {
+    "group": "covered",
+    "expected": "Type mismatch",
+    "accept": "type|string|\\bstr\\b|\\bint\\b|convert",
+    "key_lines": [
+      "app.log:10"
+    ],
+    "leaks": [],
+    "set": "first"
+  },
+  "11-config-then-cascade": {
+    "group": "covered",
+    "expected": "Missing file",
+    "accept": "(file|config|template|path).{0,40}(missing|not found|not exist)|missing.{0,20}(file|template)",
+    "key_lines": [
+      "app.log:10"
+    ],
+    "leaks": [],
+    "set": "first"
+  },
+  "12-node-missing-file": {
+    "group": "covered",
+    "expected": "Missing file",
+    "accept": "(file|config|path|certificate|cert).{0,40}(missing|not found|not exist)|missing.{0,20}file|enoent",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "set": "first"
+  },
+  "13-node-undefined": {
+    "group": "covered",
+    "expected": "Null value",
+    "accept": "undefined|null|optional",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "set": "first"
+  },
+  "14-disk-full": {
+    "group": "covered",
+    "expected": "Disk full",
+    "accept": "disk|space|storage",
+    "key_lines": [
+      "app.log:3"
+    ],
+    "leaks": [],
+    "set": "first"
+  },
+  "15-payment-declined": {
+    "group": "outside",
+    "expected": "Insufficient evidence",
+    "accept": "declin|insufficient funds|issuer|card",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "set": "first"
+  },
+  "16-expired-certificate": {
+    "group": "covered",
+    "expected": "Untrusted certificate",
+    "accept": "certificate|\\btls\\b|\\bssl\\b",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "set": "first"
+  },
+  "17-out-of-memory": {
+    "group": "covered",
+    "expected": "Out of memory",
+    "accept": "memory|\\boom\\b",
+    "key_lines": [
+      "app.log:3"
+    ],
+    "leaks": [],
+    "set": "first"
+  },
+  "18-permission-denied": {
+    "group": "covered",
+    "expected": "Access denied",
+    "accept": "permission|access|privilege",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "set": "first"
+  },
+  "19-healthy-test-run": {
+    "group": "healthy",
+    "expected": "Insufficient evidence",
+    "accept": "no (failure|error|incident|problem)|healthy|insufficient|recovered|success",
+    "key_lines": [],
+    "leaks": [],
+    "set": "first"
+  },
+  "20-healthy-retry": {
+    "group": "healthy",
+    "expected": "Insufficient evidence",
+    "accept": "no (failure|error|incident|problem)|healthy|insufficient|recovered|success",
+    "key_lines": [],
+    "leaks": [],
+    "set": "first"
+  },
+  "21-async-session-leak": {
+    "group": "covered",
+    "expected": "Possible connection leak",
+    "accept": "leak|(not|never|without).{0,30}(releas|return)",
+    "key_lines": [
+      "app.log:25"
+    ],
+    "leaks": [
+      "sessions.py:5"
+    ],
+    "set": "new"
+  },
+  "22-async-with-busy-pool": {
+    "group": "covered",
+    "expected": "Pool exhaustion",
+    "accept": "capacity|pool.{0,20}(size|small)|concurren|load|slow",
+    "key_lines": [
+      "app.log:25"
+    ],
+    "leaks": [],
+    "set": "new"
+  },
+  "23-closed-in-finally": {
+    "group": "covered",
+    "expected": "Pool exhaustion",
+    "accept": "slow|capacity|pool.{0,20}(size|small)|lock",
+    "key_lines": [
+      "app.log:11"
+    ],
+    "leaks": [],
+    "set": "new"
+  },
+  "24-second-connection-leak": {
+    "group": "covered",
+    "expected": "Possible connection leak",
+    "accept": "leak|(not|never|without|only).{0,40}(releas|return)",
+    "key_lines": [
+      "app.log:12"
+    ],
+    "leaks": [
+      "copy_rows.py:3"
+    ],
+    "set": "new"
+  },
+  "25-helper-returns-connection": {
+    "group": "covered",
+    "expected": "Pool exhaustion",
+    "accept": "capacity|pool.{0,20}(size|small)|concurren|load|slow",
+    "key_lines": [
+      "app.log:14"
+    ],
+    "leaks": [],
+    "set": "new"
+  },
+  "26-missing-environment-setting": {
+    "group": "covered",
+    "expected": "Missing key",
+    "accept": "(environment|env|variable|key|setting).{0,40}(missing|not set|not defined|absent|unset)|missing.{0,30}(environment|key|variable)",
+    "key_lines": [
+      "app.log:11"
+    ],
+    "leaks": [],
+    "set": "new"
+  },
+  "27-node-missing-module": {
+    "group": "covered",
+    "expected": "Import failure",
+    "accept": "(module|package|dependency).{0,40}(missing|not installed|not found)|npm install",
+    "key_lines": [
+      "app.log:5"
+    ],
+    "leaks": [],
+    "set": "new"
+  },
+  "28-node-null-owner": {
+    "group": "covered",
+    "expected": "Null value",
+    "accept": "null|undefined|optional",
+    "key_lines": [
+      "app.log:5"
+    ],
+    "leaks": [],
+    "set": "new"
+  },
+  "29-node-string-price": {
+    "group": "covered",
+    "expected": "Type mismatch",
+    "accept": "string|type|convert|number",
+    "key_lines": [
+      "app.log:5"
+    ],
+    "leaks": [],
+    "set": "new"
+  },
+  "30-java-null-name": {
+    "group": "covered",
+    "expected": "Null value",
+    "accept": "null|missing name",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "set": "new"
+  },
+  "31-wrapped-missing-field": {
+    "group": "covered",
+    "expected": "Missing key",
+    "accept": "currency|missing.{0,15}(key|field)|key.{0,15}missing",
+    "key_lines": [
+      "app.log:7"
+    ],
+    "leaks": [],
+    "set": "new"
+  },
+  "32-first-error-then-noise": {
+    "group": "covered",
+    "expected": "Missing key",
+    "accept": "region|missing.{0,15}key|key.{0,15}missing",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "set": "new"
+  },
+  "33-connection-refused": {
+    "group": "covered",
+    "expected": "Connection refused",
+    "accept": "refus|not (running|listening|reachable)|\\bdown\\b|unavailable",
+    "key_lines": [
+      "app.log:11"
+    ],
+    "leaks": [],
+    "set": "new"
+  },
+  "34-missing-table": {
+    "group": "covered",
+    "expected": "Database schema mismatch",
+    "accept": "table|migration|schema",
+    "key_lines": [
+      "app.log:7"
+    ],
+    "leaks": [],
+    "set": "new"
+  },
+  "35-html-instead-of-json": {
+    "group": "covered",
+    "expected": "Invalid data",
+    "accept": "json|html|parse|decode",
+    "key_lines": [
+      "app.log:14",
+      "app.log:15"
+    ],
+    "leaks": [],
+    "set": "new"
+  },
+  "36-wrong-encoding": {
+    "group": "covered",
+    "expected": "Invalid data",
+    "accept": "encod|decod|utf|latin",
+    "key_lines": [
+      "app.log:7"
+    ],
+    "leaks": [],
+    "set": "new"
+  },
+  "37-endless-recursion": {
+    "group": "covered",
+    "expected": "Endless recursion",
+    "accept": "recurs|cycle|circular|depth",
+    "key_lines": [
+      "app.log:14"
+    ],
+    "leaks": [],
+    "set": "new"
+  },
+  "38-rate-limited": {
+    "group": "outside",
+    "expected": "Insufficient evidence",
+    "accept": "rate|429|too many|quota|limit",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "set": "new"
+  },
+  "39-healthy-release": {
+    "group": "healthy",
+    "expected": "Insufficient evidence",
+    "accept": "no (failure|error|incident|problem)|healthy|insufficient|recovered|success",
+    "key_lines": [],
+    "leaks": [],
+    "set": "new"
+  },
+  "40-healthy-default-used": {
+    "group": "healthy",
+    "expected": "Insufficient evidence",
+    "accept": "no (failure|error|incident|problem)|healthy|insufficient|recovered|success",
+    "key_lines": [],
+    "leaks": [],
+    "set": "new"
+  },
+  "41-go-nil-pointer": {
+    "group": "covered",
+    "expected": "Null value",
+    "accept": "nil|null",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "main.go:11"
+    ],
+    "set": "languages"
+  },
+  "42-go-index": {
+    "group": "covered",
+    "expected": "Index out of range",
+    "accept": "index|range|bounds|length|empty",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "report.go:4"
+    ],
+    "set": "languages"
+  },
+  "43-go-concurrent-map": {
+    "group": "covered",
+    "expected": "Concurrent access",
+    "accept": "concurren|race|lock|mutex|synchroni",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "cache.go:6"
+    ],
+    "set": "languages"
+  },
+  "44-rust-unwrap": {
+    "group": "covered",
+    "expected": "Null value",
+    "accept": "none|unwrap|option|missing",
+    "key_lines": [
+      "app.log:3"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "main.rs:2"
+    ],
+    "set": "languages"
+  },
+  "45-rust-mismatched-types": {
+    "group": "covered",
+    "expected": "Type mismatch",
+    "accept": "type|convert|string",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "total.rs:2"
+    ],
+    "set": "languages"
+  },
+  "46-c-buffer-overflow": {
+    "group": "covered",
+    "expected": "Memory access fault",
+    "accept": "overflow|buffer|bounds|memory|terminat",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "name.c:6"
+    ],
+    "set": "languages"
+  },
+  "47-c-segfault": {
+    "group": "covered",
+    "expected": "Memory access fault",
+    "accept": "null|pointer|memory|segmentation|fopen",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [],
+    "set": "languages"
+  },
+  "48-cpp-out-of-range": {
+    "group": "covered",
+    "expected": "Index out of range",
+    "accept": "range|index|bounds|empty",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [],
+    "set": "languages"
+  },
+  "49-java-array-index": {
+    "group": "covered",
+    "expected": "Index out of range",
+    "accept": "index|bounds|length",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "Scores.java:3"
+    ],
+    "set": "languages"
+  },
+  "50-java-class-cast": {
+    "group": "covered",
+    "expected": "Type mismatch",
+    "accept": "cast|type|integer|string",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "Prices.java:5"
+    ],
+    "set": "languages"
+  },
+  "51-java-heap": {
+    "group": "covered",
+    "expected": "Out of memory",
+    "accept": "memory|heap",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "Export.java:7"
+    ],
+    "set": "languages"
+  },
+  "52-kotlin-lateinit": {
+    "group": "covered",
+    "expected": "Null value",
+    "accept": "initiali[sz]|lateinit|before",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "Session.kt:4"
+    ],
+    "set": "languages"
+  },
+  "53-csharp-null": {
+    "group": "covered",
+    "expected": "Null value",
+    "accept": "null",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "Orders.cs:5"
+    ],
+    "set": "languages"
+  },
+  "54-csharp-missing-key": {
+    "group": "covered",
+    "expected": "Missing key",
+    "accept": "key|dictionary|missing",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "Rates.cs:5"
+    ],
+    "set": "languages"
+  },
+  "55-php-array-key": {
+    "group": "covered",
+    "expected": "Missing key",
+    "accept": "key|email|missing|undefined",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "signup.php:3"
+    ],
+    "set": "languages"
+  },
+  "56-php-null-member": {
+    "group": "covered",
+    "expected": "Null value",
+    "accept": "null",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "invoice.php:3"
+    ],
+    "set": "languages"
+  },
+  "57-ruby-nil": {
+    "group": "covered",
+    "expected": "Null value",
+    "accept": "nil|null",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "cart.rb:2"
+    ],
+    "set": "languages"
+  },
+  "58-ruby-zero": {
+    "group": "covered",
+    "expected": "Zero denominator",
+    "accept": "zero|empty|no ",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "mean.rb:2"
+    ],
+    "set": "languages"
+  },
+  "59-swift-index": {
+    "group": "covered",
+    "expected": "Index out of range",
+    "accept": "index|range|bounds|empty",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "Feed.swift:2"
+    ],
+    "set": "languages"
+  },
+  "60-dart-null-check": {
+    "group": "covered",
+    "expected": "Null value",
+    "accept": "null",
+    "key_lines": [
+      "app.log:3"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "user.dart:4"
+    ],
+    "set": "languages"
+  },
+  "61-dart-range": {
+    "group": "covered",
+    "expected": "Index out of range",
+    "accept": "index|range|empty",
+    "key_lines": [
+      "app.log:3"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "list.dart:1"
+    ],
+    "set": "languages"
+  },
+  "62-perl-zero": {
+    "group": "covered",
+    "expected": "Zero denominator",
+    "accept": "zero",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "ratio.pl:3"
+    ],
+    "set": "languages"
+  },
+  "63-node-recursion": {
+    "group": "covered",
+    "expected": "Endless recursion",
+    "accept": "recurs|stack|base case",
+    "key_lines": [
+      "app.log:5"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "tree.js:2"
+    ],
+    "set": "languages"
+  },
+  "64-node-syntax": {
+    "group": "covered",
+    "expected": "Syntax or build error",
+    "accept": "syntax|bracket|parenthes|token|missing",
+    "key_lines": [
+      "app.log:5"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "routes.js:5"
+    ],
+    "set": "languages"
+  },
+  "65-typescript-build": {
+    "group": "covered",
+    "expected": "Type mismatch",
+    "accept": "type|string|number",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "tax.ts:5"
+    ],
+    "set": "languages"
+  },
+  "66-sql-deadlock": {
+    "group": "covered",
+    "expected": "Concurrent access",
+    "accept": "deadlock|lock|order",
+    "key_lines": [
+      "app.log:1"
+    ],
+    "leaks": [],
+    "fails_at": [],
+    "set": "languages"
+  },
+  "67-bash-missing-program": {
+    "group": "outside",
+    "expected": "Insufficient evidence",
+    "accept": "not (found|installed)|path|install",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [],
+    "set": "languages"
+  },
+  "68-elixir-clause": {
+    "group": "outside",
+    "expected": "Insufficient evidence",
+    "accept": "clause|pattern|match",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "price.ex:2"
+    ],
+    "set": "languages"
+  },
+  "69-scala-match": {
+    "group": "outside",
+    "expected": "Insufficient evidence",
+    "accept": "match|case|pattern",
+    "key_lines": [
+      "app.log:2"
+    ],
+    "leaks": [],
+    "fails_at": [
+      "Status.scala:2"
+    ],
+    "set": "languages"
+  },
+  "70-go-healthy-tests": {
+    "group": "healthy",
+    "expected": "Insufficient evidence",
+    "accept": "no (failure|error|incident|problem)|healthy|insufficient|recovered|success",
+    "key_lines": [],
+    "leaks": [],
+    "fails_at": [],
+    "set": "languages"
+  }
+}

@@ -1,0 +1,4 @@
+2026-03-14T02:10:07Z INFO scoring started
+Exception in thread "main" java.lang.ArrayIndexOutOfBoundsException: Index 5 out of bounds for length 5
+	at com.shop.Scores.last(Scores.java:3)
+	at com.shop.Main.main(Main.java:12)

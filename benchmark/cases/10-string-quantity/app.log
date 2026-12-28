@@ -1,0 +1,10 @@
+2026-03-14T02:10:07Z INFO POST /reserve
+2026-03-14T02:10:14Z ERROR POST /reserve 500
+Traceback (most recent call last):
+  File "stock.py", line 6, in handle_form
+    return reserve(stock, form["quantity"])
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "stock.py", line 2, in reserve
+    return stock - quantity
+           ~~~~~~^~~~~~~~~~
+TypeError: unsupported operand type(s) for -: 'int' and 'str'

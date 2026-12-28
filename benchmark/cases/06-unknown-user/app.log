@@ -1,0 +1,7 @@
+2026-03-14T02:10:07Z INFO GET /profile
+2026-03-14T02:10:14Z ERROR GET /profile 500
+Traceback (most recent call last):
+  File "profile.py", line 8, in display_name
+    return find_user(users, email).get("name").title()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'NoneType' object has no attribute 'get'

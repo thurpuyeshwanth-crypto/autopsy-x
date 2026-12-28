@@ -1,0 +1,25 @@
+2026-03-14T02:10:07Z INFO session refresher started
+2026-03-14T02:10:14Z INFO 2 sessions refreshed
+2026-03-14T02:10:21Z ERROR session 3 not refreshed
+Traceback (most recent call last):
+  File "sessions.py", line 10, in refresh
+    asyncio.run(touch_session(pool, session_id))
+  File "/usr/lib/python3.11/asyncio/runners.py", line 190, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/asyncio/base_events.py", line 654, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "sessions.py", line 5, in touch_session
+    conn = await pool.acquire()
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/srv/venv/lib/dbpool.py", line 69, in __await__
+    yield from asyncio.sleep(0).__await__(); return Pool.acquire(outer, timeout)
+                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/srv/venv/lib/dbpool.py", line 20, in acquire
+    if self.busy >= self.size: raise TimeoutError(f'connection pool exhausted, waited {timeout}s')
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TimeoutError: connection pool exhausted, waited 30s
