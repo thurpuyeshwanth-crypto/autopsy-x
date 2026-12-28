@@ -24,9 +24,10 @@
       <div class="row"><button type="button" class="btn main" data-enter="own">Open a case</button><button type="button" class="btn" data-enter="sample">See it work</button></div>
     </div>
     <p class="cue">Scroll to go inside</p>
+    <p id="tag"><b>This spine is your log.</b> The broken bone is where it failed.</p>
   </section>
   <section class="shot">
-    <div class="say"><h2>This is a log.</h2><p class="big">Each bone is a stretch of it, first line at the top. In healthy software, every piece rests on the last one.</p></div>
+    <div class="say"><h2>This is your log.</h2><p class="big">Each bone is a part of it, first line at the top. In healthy software, every piece rests on the last one.</p></div>
   </section>
   <section class="shot">
     <div class="say"><h2>Trouble starts small.</h2><p class="big">A warning slips by. Everything still works, so nobody looks.</p></div>
@@ -60,7 +61,7 @@
       </div>
       <div id="lines" role="tabpanel" aria-label="File contents" tabindex="0"></div>
     </section>
-    <svg id="ribbon" aria-hidden="true"><path/></svg>
+    <div id="gutter" role="separator" aria-orientation="vertical" aria-label="Width of the code" aria-valuemin="25" aria-valuemax="70" tabindex="0" title="Drag to resize. Double-click to reset."><svg id="ribbon" aria-hidden="true"><path/></svg></div>
     <section id="paper" aria-label="Investigation">
       <div id="tabs" role="tablist" aria-label="Investigation"></div>
       <p id="privacy" hidden></p>

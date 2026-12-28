@@ -138,6 +138,23 @@ function ribbon() {
     path.setAttribute('d', b2 - b1 < 1 ? '' : `M-1 ${a1}C${w * .55} ${a1} ${w * .45} ${b1} ${w + 1} ${b1}V${b2}C${w * .45} ${b2} ${w * .55} ${a2} -1 ${a2}Z`)
   })
 }
+/* The divider: drag it, use the arrow keys, or double-click to reset. The width is remembered on this computer. */
+const SPLIT = 43
+function split(share, keep) {
+  share = Math.min(70, Math.max(25, share || SPLIT))
+  const main = document.querySelector('main').style
+  main.setProperty('--left', share + 'fr'); main.setProperty('--right', 100 - share + 'fr'); $('gutter').setAttribute('aria-valuenow', Math.round(share))
+  if (keep) try { localStorage.setItem('autopsy-split', share) } catch { /* private window: just not remembered */ }
+  ribbon(); placeSlide()
+}
+$('gutter').onpointerdown = e => { e.preventDefault(); $('gutter').setPointerCapture(e.pointerId); $('gutter').focus({preventScroll:true}) }
+$('gutter').onpointermove = e => {
+  if (!$('gutter').hasPointerCapture(e.pointerId)) return
+  const from = $('film').getBoundingClientRect().left, to = $('paper').getBoundingClientRect().right, wide = $('gutter').offsetWidth
+  split((e.clientX - from - wide / 2) / (to - from - wide) * 100, true)
+}
+$('gutter').ondblclick = () => split(SPLIT, true)
+$('gutter').onkeydown = e => { const step = {ArrowLeft:-3, ArrowRight:3}[e.key]; if (step) { e.preventDefault(); split(+$('gutter').getAttribute('aria-valuenow') + step, true) } }
 $('lines').addEventListener('scroll', ribbon, {passive:true}); $('paper').addEventListener('scroll', ribbon, {passive:true})
 function drawFilm(fresh) {
   const names = Object.keys(files)
@@ -496,7 +513,15 @@ function enter() {
 function leave() { closeFilm(); $('bench').hidden = true; $('intro').hidden = false; scrollTo(0, 0); if (Spine) { Spine.scroll(0); Spine.hero() } document.querySelector('[data-enter]').focus({preventScroll:true}) }
 $('home').onclick = () => { history.pushState(null, '', location.pathname); leave() }
 addEventListener('popstate', () => location.hash == '#case' ? ($('bench').hidden && (enter(), Object.keys(files).length ? buildSpine() : sample())) : leave())
+/* The label beside the broken bone. It follows the bone and leaves with the first screen. */
+if (Spine) Spine.onbreak = (x, y, unit) => {
+  const tag = $('tag'), gone = Math.min(1, scrollY / (innerHeight * .3)), tip = x - unit * (narrow.matches ? 1.62 : 1.75)
+  tag.style.opacity = 1 - gone; tag.style.visibility = gone < 1 ? 'visible' : 'hidden'
+  tag.style.transform = `translate(${Math.round(Math.max(16, tip - tag.offsetWidth - (narrow.matches ? 18 : 64)))}px,${Math.round(y - tag.offsetHeight / 2)}px)`
+  tag.style.setProperty('--reach', Math.max(0, Math.round(tip - Math.max(16, tip - tag.offsetWidth - (narrow.matches ? 18 : 64)) - tag.offsetWidth)) + 'px')
+}
 addEventListener('scroll', () => { if (!$('intro').hidden) Spine?.scroll(scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight)) }, {passive:true})
 for (const b of document.querySelectorAll('[data-enter]')) b.onclick = async () => { if (b.dataset.enter == 'own') return setFiles({}, true); if (await sample()) investigate() }
 drawTabs(); drawFilm()
+try { split(+localStorage.getItem('autopsy-split')) } catch { split() }
 if (location.hash == '#case') sample(); else { $('intro').hidden = false; Spine?.hero() }

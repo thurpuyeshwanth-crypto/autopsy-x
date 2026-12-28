@@ -21,8 +21,8 @@ const Spine = (() => {
   function vertebra(x, y, z) {
     x = Math.abs(x)
     const waist = 1 - .13 * (1 - Math.min(1, (y / .4) ** 2)), ex = x / (.6 * waist), ez = (z - .15) / (.45 * waist)
-    const side = (Math.sqrt(ex * ex + ez * ez) - 1) * .45, top = Math.abs(y) - .34
-    const body = Math.min(Math.max(side, top), 0) + Math.sqrt(Math.max(side, 0) ** 2 + Math.max(top, 0) ** 2) - .045
+    const side = (Math.sqrt(ex * ex + ez * ez) - 1) * .45, top = Math.abs(y) - .345 + .1 * Math.min(1, ex * ex + ez * ez)      // domed ends, so that they fade out when seen from the side
+    const body = Math.min(Math.max(side, top), 0) + Math.sqrt(Math.max(side, 0) ** 2 + Math.max(top, 0) ** 2) - .085
     let d = blend(body, rod(x, y, z, [.33, .12, -.2], [.4, .1, -.68], .13, .13), .1)                                  // pedicle
     d = blend(d, rod(x, y, z, [.4, .08, -.68], [0, -.04, -.98], .13, .12), .1)                                         // lamina
     d = blend(d, rod(x * 1.6, y, z, [0, -.04, -.98], [0, -.34, -1.6], .13, .17), .12)                                  // spinous process
@@ -96,20 +96,18 @@ const Spine = (() => {
   const bone = program('layout(location=0) in vec3 p; uniform mat4 mvp; uniform vec3 away; out float d; void main(){ gl_Position=mvp*vec4(p,1.); d=dot(away,p); }',
     'in float d; uniform vec3 ink; out vec4 o; void main(){ o=vec4(ink*(gl_FrontFacing?-d:d),1.); }')
   const film = program('void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(p*2.-1.,0.,1.); }', `
-    uniform sampler2D dens, word; uniform vec2 size, mouse, lamp; uniform float text, shift, glow, expo, scan, line, seed; out vec4 o;
+    uniform sampler2D dens; uniform vec2 size, mouse, lamp; uniform float veil, glow, expo, scan, line, seed; out vec4 o;
     float grain(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
     void main(){
       vec2 uv=gl_FragCoord.xy/size, wide=vec2(size.x/size.y,1.);
-      vec2 e=.6/size; vec3 d=max((texture(dens,uv+vec2(e.x,e.y*.4)).rgb+texture(dens,uv+vec2(-e.x*.4,e.y)).rgb+texture(dens,uv-vec2(e.x,e.y*.4)).rgb+texture(dens,uv-vec2(-e.x*.4,e.y)).rgb)*.25,0.)*expo, soft=max(textureLod(dens,uv,4.8).rgb,0.)*expo;
-      float all=d.r+d.g+d.b, down=1.-uv.y, passed=1.-smoothstep(scan-.015,scan+.03,down);
+      vec2 e=.75/vec2(textureSize(dens,0)); vec3 d=max((texture(dens,uv+vec2(e.x,e.y*.4)).rgb+texture(dens,uv+vec2(-e.x*.4,e.y)).rgb+texture(dens,uv-vec2(e.x,e.y*.4)).rgb+texture(dens,uv-vec2(-e.x*.4,e.y)).rgb)*.25,0.)*expo, soft=max(textureLod(dens,uv,4.8).rgb,0.)*expo;
+      float down=1.-uv.y, shown=veil>.002?smoothstep(veil,veil+.09,down):1.; d*=shown; soft*=shown;
+      float all=d.r+d.g+d.b, passed=1.-smoothstep(scan-.015,scan+.03,down);
       vec2 a=(uv-lamp)*wide, m=(uv-mouse)*wide;
       vec3 base=mix(vec3(.026,.062,.125),vec3(.075,.235,.44),(exp(-dot(a,a)*1.15)+.16*exp(-dot(m,m)*7.))*glow);
       base+=vec3(.12,.24,.38)*(1.-exp(-(soft.r+soft.g+soft.b)*1.6))*.55;
       float b=1.-exp(-all*1.75);
-      vec2 bend=clamp(vec2(dFdx(all),dFdy(all))*.03,-.004,.004);
-      float t=texture(word,uv+vec2(0.,shift)-bend).a*text;
       vec3 c=mix(base,vec3(.87,.945,1.),b*.93);
-      c=mix(c,mix(vec3(.885,.935,.97),vec3(.17,.35,.56),min(b*1.1,.7)),t);
       c=mix(c,vec3(1.,.69,.36),(1.-exp(-d.g*1.5))*.62*passed);
       float hurt=1.-exp(-d.b*1.35); c=mix(c,mix(vec3(.62,.46,.07),vec3(1.,.93,.4),pow(hurt,.8)),(1.-exp(-d.b*4.))*passed);
       c+=vec3(.95,.8,.2)*(1.-exp(-soft.b*2.2))*.22*passed;
@@ -130,8 +128,8 @@ const Spine = (() => {
   const TAN = Math.tan(15 * Math.PI / 180)
 
   /* ---------- what is shown ---------- */
-  let mode = 'off', levels = [], broken = -1, places = [], lit = -1, W = 0, H = 0, dpr = 1, fine = .62, frameId = 0, last = 0, clock = 0, sweep = -1, progress = 0
-  const now = {f:8, yaw:.6, pitch:.05, dist:16, ox:.1, oy:0, text:1, shift:0, glow:0, expo:0, crack:0, ribs:1, lx:.55, ly:.55, x:0, y:0, w:1, h:1, mx:.6, my:.6}, goal = {...now}
+  let mode = 'off', levels = [], broken = -1, places = [], lit = -1, W = 0, H = 0, dpr = 1, fine = .7, frameId = 0, last = 0, clock = 0, sweep = -1, progress = 0
+  const now = {f:8, yaw:.6, pitch:.05, dist:16, ox:.1, oy:0, veil:0, glow:0, expo:0, crack:0, ribs:1, lx:.55, ly:.55, x:0, y:0, w:1, h:1, mx:.6, my:.6}, goal = {...now}
   const rate = {glow:3.2, expo:4, x:4.2, y:4.2, w:4.2, h:4.2}
   function arrange(n, hero) {
     places = []; let y = 0
@@ -141,22 +139,12 @@ const Spine = (() => {
   }
   const focus = f => { const i = clamp(Math.floor(f), 0, places.length - 2), t = f - i, a = places[i], b = places[i + 1] || a; return {y:mix(a.y, b.y, t), z:mix(a.z, b.z, t)} }
 
-  const word = gl.createTexture(), dens = {tex:null, fbo:gl.createFramebuffer()}
-  function paintWord() {
-    const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height
-    const x = c.getContext('2d'), lines = W < H * .8 ? ['AUTO', 'PSY X'] : ['AUTOPSY X']; let px = 400
-    const font = s => `800 ultra-condensed ${s}px Archivo, Impact, sans-serif`
-    x.font = font(px); px *= c.width * (lines.length > 1 ? .9 : .955) / Math.max(...lines.map(l => x.measureText(l).width)); x.font = font(px)
-    x.textAlign = 'center'; x.fillStyle = '#fff'
-    lines.forEach((l, i) => { const m = x.measureText(l), tall = m.actualBoundingBoxAscent; x.fillText(l, c.width / 2, lines.length > 1 ? c.height * .12 + tall * (i + 1) + i * px * .07 : c.height * .47 + tall / 2) })
-    gl.bindTexture(gl.TEXTURE_2D, word); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
-    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
-  }
+  const dens = {tex:null, fbo:gl.createFramebuffer(), many:gl.createFramebuffer(), store:gl.createRenderbuffer(), samples:0}
   function resize() {
     W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 1.5); dpr *= Math.min(1, Math.sqrt(2.6e6 / (W * H * dpr * dpr)))
     const w = Math.round(W * dpr), h = Math.round(H * dpr)
     if (canvas.width == w && canvas.height == h && dens.tex) return
-    canvas.width = w; canvas.height = h; grid(); paintWord()
+    canvas.width = w; canvas.height = h; grid()
   }
   function grid() {
     const w = dens.w = Math.round(canvas.width * fine), h = dens.h = Math.round(canvas.height * fine)
@@ -164,6 +152,12 @@ const Spine = (() => {
     dens.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, dens.tex); gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(w, h))) + 1, gl.RGBA16F, w, h)
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
     gl.bindFramebuffer(gl.FRAMEBUFFER, dens.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, dens.tex, 0)
+    dens.samples = Math.min(4, (gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) || [0])[0] || 0)
+    if (dens.samples) {
+      gl.bindRenderbuffer(gl.RENDERBUFFER, dens.store); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, dens.samples, gl.RGBA16F, w, h)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, dens.many); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, dens.store)
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) != gl.FRAMEBUFFER_COMPLETE) dens.samples = 0
+    }
   }
   /* Times the real drawing once. On slower graphics the bones are drawn coarser, so that the opening moves smoothly. */
   let timed = false
@@ -182,7 +176,7 @@ const Spine = (() => {
     const sway = mode == 'hero' && !calm.matches ? Math.sin(clock * .32) * .13 : 0
     const view = mul(move(0, 0, -s.dist), mul(turnX(s.pitch + (mode == 'hero' ? (s.my - .5) * -.12 : 0)), mul(turnY(s.yaw + sway + (mode == 'hero' ? (s.mx - .5) * .5 : 0)), move(0, -look.y, -look.z * .6))))
     camera = {lens, view}
-    gl.bindFramebuffer(gl.FRAMEBUFFER, dens.fbo); gl.viewport(0, 0, dens.w, dens.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dens.samples ? dens.many : dens.fbo); gl.viewport(0, 0, dens.w, dens.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
     const q = dpr * fine; gl.viewport(Math.round(s.x * q), Math.round((H - s.y - s.h) * q), Math.round(s.w * q), Math.round(s.h * q))
     gl.useProgram(bone.p); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE)
     const paint = (list, model, r, g, b) => {
@@ -198,11 +192,14 @@ const Spine = (() => {
       } else paint(B.whole, at, ...ink)
       if (s.ribs > .01 && mode == 'hero' && i > 1 && i < 14) { const q = Math.sin((i - .5) / 14 * Math.PI) * .55 + .5; paint(B.ribs, mul(at, size(q)), .5 * s.ribs, 0, 0) }
     })
+    if (dens.samples) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, dens.many); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, dens.fbo)
+      gl.blitFramebuffer(0, 0, dens.w, dens.h, 0, 0, dens.w, dens.h, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+    }
     gl.bindTexture(gl.TEXTURE_2D, dens.tex); gl.generateMipmap(gl.TEXTURE_2D)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); gl.disable(gl.BLEND); gl.useProgram(film.p)
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, word); gl.activeTexture(gl.TEXTURE0)
-    const u = film.at; gl.uniform1i(u.dens, 0); gl.uniform1i(u.word, 1); gl.uniform2f(u.size, canvas.width, canvas.height); gl.uniform2f(u.mouse, s.mx, 1 - s.my); gl.uniform2f(u.lamp, s.lx, s.ly)
-    gl.uniform1f(u.text, s.text); gl.uniform1f(u.shift, s.shift); gl.uniform1f(u.glow, s.glow); gl.uniform1f(u.expo, s.expo)
+    const u = film.at; gl.uniform1i(u.dens, 0); gl.uniform2f(u.size, canvas.width, canvas.height); gl.uniform2f(u.mouse, s.mx, 1 - s.my); gl.uniform2f(u.lamp, s.lx, s.ly)
+    gl.uniform1f(u.veil, s.veil); gl.uniform1f(u.glow, s.glow); gl.uniform1f(u.expo, s.expo)
     gl.uniform1f(u.scan, sweep < 0 ? 2 : sweep); gl.uniform1f(u.line, sweep < 0 || sweep > 1.05 ? 0 : 1); gl.uniform1f(u.seed, mode == 'hero' && !calm.matches ? Math.floor(clock * 14) % 60 : 7)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
@@ -212,6 +209,7 @@ const Spine = (() => {
     for (const k in now) { const gap = goal[k] - now[k]; if (Math.abs(gap) > .0006) { now[k] += calm.matches ? gap : gap * (1 - Math.exp(-dt * (rate[k] || 5.5))); moving = true } else now[k] = goal[k] }
     if (sweep >= 0) { sweep += dt / .95; if (sweep > 1.15) sweep = -1; moving = true }
     draw()
+    if (mode == 'hero' && api.onbreak) api.onbreak(...spot(BREAK, now), H / 2 / TAN / now.dist)
     if (moving || mode == 'hero' && !calm.matches) wake()
   }
   function wake() { if (!frameId && mode != 'off' && !document.hidden) { if (performance.now() - last > 200) last = performance.now(); frameId = requestAnimationFrame(frame) } }
@@ -219,17 +217,20 @@ const Spine = (() => {
 
   /* ---------- the opening: scrolling moves the camera down the spine ---------- */
   const SHOTS = [
-    {f:8.4, yaw:.62, pitch:.06, dist:16.5, ox:.09, oy:.0, text:1, ribs:1, crack:0, lx:.56, ly:.56},
-    {f:4.6, yaw:1.5, pitch:.02, dist:10.5, ox:.24, oy:0, text:0, ribs:.55, crack:0, lx:.72, ly:.6},
-    {f:11.6, yaw:.95, pitch:-.05, dist:7.6, ox:.24, oy:0, text:0, ribs:.12, crack:.0, lx:.72, ly:.5},
-    {f:15, yaw:.36, pitch:.12, dist:5.1, ox:.23, oy:.02, text:0, ribs:0, crack:1, lx:.7, ly:.5}]
+    {f:13.7, yaw:.62, pitch:.09, dist:15.6, ox:.28, oy:0, ribs:.8, crack:1, lx:.8, ly:.5},
+    {f:4.6, yaw:1.5, pitch:.02, dist:10.5, ox:.26, oy:0, ribs:.5, crack:.4, lx:.76, ly:.6},
+    {f:11.6, yaw:.95, pitch:-.05, dist:8, ox:.27, oy:0, ribs:.1, crack:.4, lx:.76, ly:.5},
+    {f:15, yaw:.36, pitch:.12, dist:5.6, ox:.27, oy:.02, ribs:0, crack:1, lx:.76, ly:.5}]
   function scroll(p) {
     progress = p; if (mode != 'hero') return
-    const at = clamp(p, 0, 1) * (SHOTS.length - 1), i = Math.min(SHOTS.length - 2, Math.floor(at)), t = at - i, e = t * t * (3 - 2 * t), tall = W < H * .8
-    for (const k in SHOTS[0]) goal[k] = mix(SHOTS[i][k], SHOTS[i + 1][k], k == 'text' ? Math.min(1, t * 2.4) : e)
-    goal.shift = -at * .5
-    if (tall) { goal.ox *= .1; goal.oy = .13 * Math.min(1, at); goal.dist *= 1.3; goal.lx = .5 }
-    levels = Array.from({length:HERO}, (_, n) => n == BREAK && at > 2.35 ? 2 : n == BREAK - 3 && at > 1.4 ? 1 : 0)
+    const at = clamp(p, 0, 1) * (SHOTS.length - 1), i = Math.min(SHOTS.length - 2, Math.floor(at)), t = at - i, e = t * t * (3 - 2 * t), tall = W < H * .8 || W <= 920
+    for (const k in SHOTS[0]) goal[k] = mix(SHOTS[i][k], SHOTS[i + 1][k], e)
+    goal.veil = 0
+    if (tall) {                                    // phones: title above, spine and label in the middle, words below
+      const first = Math.max(0, 1 - at * 1.6)
+      goal.f = mix(goal.f, BREAK, first); goal.ox = .25 * first; goal.oy = mix(.13, .06, first); goal.dist *= mix(1.3, 1.5, first); goal.lx = mix(.5, .72, first); goal.veil = .15 * first
+    }
+    levels = Array.from({length:HERO}, (_, n) => n == BREAK ? 2 : n == BREAK - 3 ? 1 : 0)
     wake()
   }
   function hero() {
@@ -240,21 +241,22 @@ const Spine = (() => {
   function bench(box, list, where, scan) {
     resize(); const from = mode; mode = 'bench'; canvas.hidden = false; levels = list; broken = where; lit = -1; arrange(Math.max(2, list.length), false)
     const tall = -places.at(-1).y * 2 + 1.7, dist = Math.max(tall / 2 / TAN, 1.6 / (TAN * box.width / box.height)) * 1.04
-    Object.assign(goal, {f:(places.length - 1) / 2, yaw:.5, pitch:.06, dist, ox:.05, oy:0, text:0, ribs:0, crack:where < 0 ? 0 : 1, glow:.62, expo:1, lx:.06, ly:.6, x:box.left, y:box.top, w:box.width, h:box.height})
+    Object.assign(goal, {f:(places.length - 1) / 2, yaw:.5, pitch:.06, dist, ox:.05, oy:0, veil:0, ribs:0, crack:where < 0 ? 0 : 1, glow:.62, expo:1, lx:.06, ly:.6, x:box.left, y:box.top, w:box.width, h:box.height})
     if (from == 'hero') { Object.assign(now, {f:goal.f, dist:goal.dist * .55, expo:0}) } else if (from == 'off') Object.assign(now, goal, {expo:0})
     if (scan && !calm.matches) { sweep = 0; now.crack = 0 }
     wake()
   }
   canvas.addEventListener('webglcontextlost', () => { mode = 'off'; plain('the graphics card stopped responding') })
-  const rowY = i => { if (!camera || !places[i]) return 0; const m = mul(camera.lens, mul(camera.view, move(0, places[i].y, places[i].z))); return goal.y + goal.h * (.5 - m[13] / m[15] * .5) }
+  function spot(i, box) { const m = mul(camera.lens, mul(camera.view, move(0, places[i].y, places[i].z))); return [box.x + box.w * (.5 + m[12] / m[15] * .5), box.y + box.h * (.5 - m[13] / m[15] * .5)] }
+  const rowY = i => camera && places[i] ? spot(i, goal)[1] : 0
   addEventListener('pointermove', e => { if (e.pointerType != 'mouse' || mode == 'off') return; goal.mx = e.clientX / W; goal.my = e.clientY / H; wake() }, {passive:true})
-  document.fonts.load('800 ultra-condensed 100px Archivo').then(() => { if (W) { paintWord(); wake() } })
 
-  return {hero, bench, get detail() { return fine }, scroll, rowY,
+  const api = {onbreak:null, hero, bench, get detail() { return fine }, scroll, rowY,
     resized() { if (mode == 'off') return; const m = mode; resize(); if (m == 'hero') hero() },
     turn(t) { goal.yaw = .5 + t * 1.3; wake() },
     light(i) { if (i != lit) { lit = i; wake() } },
     near(y) { let best = -1, gap = 1e9; places.forEach((_, i) => { const d = Math.abs(rowY(i) - y); if (d < gap) { gap = d; best = i } }); return best },
     off() { mode = 'off'; canvas.hidden = true }}
+  return api
   }
 })()
