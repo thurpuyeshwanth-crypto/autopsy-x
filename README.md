@@ -45,7 +45,12 @@ The website and the connector share one address, online since 28 December 2026:
 
 The website uses rules only. app.py sees that it runs on Vercel and ignores every AI model, so visitors can never use your keys. Files sent to it are analysed in memory and not stored.
 
-.vercelignore lists what is uploaded, which never includes .env, the tests or the benchmark. After a change, put it online again with `npx.cmd vercel deploy --prod --project autopsy-x --yes`.
+.vercelignore lists what is uploaded, which never includes .env, the tests or the benchmark. To put a change online, commit it on main first. Vercel accepts only commits by the owner of the Vercel project, so the website is published from the website branch with that account's name:
+
+    git checkout website
+    git -c user.name=dell93478-del -c user.email=dell93478-del@users.noreply.github.com merge --no-ff main -m "Publish the website"
+    npx.cmd vercel deploy --prod --project autopsy-x --yes
+    git checkout main
 
 There is no login or usage limit. Add both before offering it to companies or turning on AI models there.
 
