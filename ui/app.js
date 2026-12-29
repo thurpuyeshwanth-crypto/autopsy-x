@@ -5,12 +5,14 @@ const ROLES = {'Detective':'What failed', 'Code inspector':'Where in the code', 
 const VIEWS = {files:'Files', diagnosis:'Diagnosis', timeline:'Timeline', calls:'Calls', repair:'Repair', report:'Report'}
 
 let files = {}, custom = false, types = []       // the case
+let disk = {}                                    // the files on disk it came from
 let online = false                               // true on the public website, which has no AI models
 let r = null, verification = null                // its result
 let view = 'files', open = ''                    // what is on screen
 let turn = 0, stop = null, reading = null        // the investigation in progress
 let sentTo = ''                                  // the service that already has these files
 const engines = {}
+let beginner = false                             // explain findings in simple words
 
 /* Builds elements. Text always goes in as text, because names and lines come from uploaded files. */
 function el(tag, props = {}, ...children) {
@@ -21,7 +23,7 @@ function el(tag, props = {}, ...children) {
     else if (k in e && k != 'role') e[k] = v
     else e.setAttribute(k, v)
   }
-  e.append(...children.flat().filter(c => c != null && c !== false))
+  e.append(...children.flat(Infinity).filter(c => c != null && c !== false))
   return e
 }
 const button = (text, onclick, className = 'btn') => el('button', {type:'button', className, onclick}, text)
@@ -67,7 +69,7 @@ function show(next, animate) {
   placeSlide(animate)
   $('tab-' + view)?.scrollIntoView({block:'nearest', inline:'nearest'})
   $('view').setAttribute('aria-labelledby', 'tab-' + view)
-  $('view').replaceChildren(...draw[view]().flat().filter(Boolean))
+  $('view').replaceChildren(...draw[view]().flat(Infinity).filter(Boolean))
   if (changed) (narrow.matches ? window : $('paper')).scrollTo(0, 0)
   if (changed && ['diagnosis', 'calls', 'repair'].includes(view) && proof()) jump(proof(), {focus:false, sheet:false})
   ribbon()
@@ -75,17 +77,26 @@ function show(next, animate) {
 }
 
 /* ---------- film: the files themselves ---------- */
+const BROKEN = 'Syntax or build error'
+const kindOf = () => r.problems[0]?.[1]
 function marks() {
   const m = {}
   if (!r) return m
-  for (const [ref] of r.locations) m[ref] = 'The error points here'
-  for (const s of r.suspects) { const p = /^(.*:\d+) · /.exec(s); if (p) m[p[1]] = 'No release found for this connection' }
-  const first = r.events.find(e => e[2] == 'error')
-  if (first && !Object.keys(m).length) m[first[0]] = 'The first error'
+  const note = (ref, short, long, from) => (m[ref] ||= []).push({short, long, from}), cause = name => r.causes.find(c => c.name == name)
+  const simple = name => beginner && cause(name)?.meaning || '', first = r.events.find(e => e[2] == 'error')
+  for (const [ref, kind, why] of r.problems) note(ref, kind == BROKEN ? 'This line cannot be read' : 'This looks like a slip', [why, simple(kind)])
+  for (const [ref] of r.locations) {
+    const [name, n] = splitRef(ref), file = name.split(/[\\/]/).pop(), from = r.events.find(e => new RegExp(`(^|[^\\w.])${file.replace(/[^\w]/g, '\\$&')}\\D{1,9}${n}(?!\\d)`).test(e[3]))
+    // Python names the lines before the error, most other languages after it.
+    const i = r.events.indexOf(from), says = /(Error|Exception|panic|fatal)\b/i, said = i < 0 ? first : says.test(from[3]) ? from : (/^\s*File "/.test(from[3]) ? r.events.slice(i, i + 40) : r.events.slice(Math.max(0, i - 40), i).reverse()).find(e => says.test(e[3])) || first
+    note(ref, 'The error points here', [said && `The log says: ${said[3].slice(0, 220)}`, r.cause != kindOf() && simple(r.cause)], from?.[0])
+  }
+  for (const s of r.suspects) { const p = /^(.*:\d+) · (\S+) /.exec(s); if (p) note(p[1], 'No release found for this connection', [`${p[2]} takes something here that must be given back, and no line in this function does so. If another function gives it back, this is fine.`, simple('Possible connection leak')]) }
+  if (first && !Object.keys(m).length) note(first[0], 'The first error', [cause(r.cause)?.why, simple(r.cause)])
   return m
 }
 /* The line that best shows the failure. */
-const proof = () => r && (r.locations[0]?.[0] || Object.keys(marks())[0] || r.events.find(e => e[2] == 'error')?.[0])
+const proof = () => r && (r.problems[0]?.[0] || r.locations[0]?.[0] || Object.keys(marks())[0] || r.events.find(e => e[2] == 'error')?.[0])
 /* Light colouring for source code: comments, text, common keywords. Times in a log are dimmed. */
 const WORDS = 'abstract|and|as|async|await|begin|break|case|catch|class|const|continue|def|defer|do|elif|else|end|enum|except|export|extends|false|final|finally|fn|for|from|fun|func|function|go|guard|if|impl|import|in|interface|is|lateinit|let|match|module|mut|namespace|new|nil|none|not|null|or|override|package|private|protected|pub|public|raise|return|self|static|struct|super|switch|this|throw|throws|true|try|type|undefined|union|use|using|val|var|void|when|while|with|yield|select|update|insert|set|where|commit'
 function paint(name, text) {
@@ -104,8 +115,8 @@ let bones = []                                   // for each vertebra, the log l
 function buildSpine(scan) {
   if (!Spine || document.getElementById('bench').hidden) return
   if (narrow.matches) return Spine.off()
-  const logs = Object.keys(files).filter(isLog), rows = r ? r.events.map(e => [e[0], e[2], e[3]]) :
-    (logs.length ? logs : Object.keys(files)).flatMap(n => files[n].split(/\r?\n/).map((t, i) => [`${n}:${i + 1}`, 'info', t]).filter(x => x[2].trim()))
+  const logs = Object.keys(files).filter(isLog), bad = new Set(r?.problems.map(p => p[0])), rows = r?.events.length ? r.events.map(e => [e[0], e[2], e[3]]) :
+    (logs.length ? logs : Object.keys(files)).flatMap(n => files[n].split(/\r?\n/).map((t, i) => [`${n}:${i + 1}`, bad.has(`${n}:${i + 1}`) ? 'error' : 'info', t]).filter(x => x[2].trim()))
   const n = Math.max(5, Math.min(26, rows.length))
   bones = Array.from({length:n}, (_, i) => rows.length < n ? rows.slice(i, i + 1) : rows.slice(Math.floor(i * rows.length / n), Math.floor((i + 1) * rows.length / n)))
   const worst = b => b.some(x => x[1] == 'error') ? 2 : b.some(x => x[1] == 'warn') ? 1 : 0, levels = bones.map(worst)
@@ -162,12 +173,13 @@ function drawFilm(fresh) {
   $('filetabs').replaceChildren(...names.map(n => el('button', {type:'button', role:'tab', title:n, 'aria-selected':String(n == open), 'aria-controls':'lines',
     tabIndex:n == open ? 0 : -1, onclick:() => { open = n; drawFilm(); $('lines').scrollTop = 0; [...$('filetabs').children].find(b => b.title == n)?.focus({preventScroll:true}) }}, n.split('/').pop())))
   if (!open) return $('lines').replaceChildren(el('p', {className:'empty'}, 'Your files appear here. Drop a log and some code anywhere on this page to start.'))
-  const level = Object.fromEntries((r?.events || []).filter(e => e[2] != 'info').map(e => [e[0], e[2]])), marked = marks(), chunks = []
+  const level = Object.fromEntries((r?.events || []).filter(e => e[2] != 'info').map(e => [e[0], e[2]])), marked = marks(), best = proof(), chunks = []
   files[open].replace(/\r?\n$/, '').split(/\r?\n/).forEach((text, i) => {
     const ref = `${open}:${i + 1}`, why = marked[ref]
     if (i % 200 == 0) chunks.push(el('div', {className:'chunk'}))
     const line = el('div', {className:['ln', level[ref], why && 'marked'].filter(Boolean).join(' '), 'data-ref':ref, tabIndex:-1},
-      el('span', {}, i + 1), el('code', {}, text ? paint(open, text) : ' ', why && el('span', {className:'why'}, why)))
+      el('span', {}, i + 1), el('code', {}, text ? paint(open, text) : ' '), why && el('div', {className:'why'}, why.map(w => el('details', {open:ref == best, ontoggle:ribbon}, el('summary', {}, w.short),
+        w.long.filter(Boolean).map(t => el('p', {}, t)), w.from && button('Show ' + place(w.from), () => jump(w.from), 'link')))))
     if (why && fresh && !calm.matches) requestAnimationFrame(() => {       // the marker is drawn once, when the finding arrives
       line.animate([{clipPath:'inset(0 100% 0 0)'}, {clipPath:'inset(0 0 0 0)'}], {duration:420, delay:140, fill:'backwards', easing:'cubic-bezier(.77,0,.175,1)'}) })
     chunks.at(-1).append(line)
@@ -206,7 +218,7 @@ const pointer = (ref, code) => el('button', {type:'button', className:'pointer',
 /* ---------- files in and out ---------- */
 function setFiles(next, isCustom) {
   stop?.abort(); turn++; busy(false); reading = null
-  files = next; custom = isCustom; r = verification = null; open = sentTo = ''; view = 'files'; pasting = false; engineChanged()
+  files = next; custom = isCustom; caseId = ''; if (!custom) disk = {}; r = verification = null; open = sentTo = ''; view = 'files'; pasting = false; engineChanged()
   const arrived = enter()
   say(''); drawFilm(); drawTabs(); show('files'); buildSpine()
   if (arrived) $('view').focus({preventScroll:true})
@@ -215,24 +227,33 @@ async function sample() {
   try { setFiles(await (await fetch('/sample')).json(), false); return true }
   catch { say(silent('reload this page')) }
 }
-async function take(list, replace) {
-  const all = [...list].filter(f => !/(^|\/)(node_modules|venv|\.venv|\.git)\//.test(f.webkitRelativePath || ''))
-  const usable = all.filter(f => types.some(t => f.name.toLowerCase().endsWith(t))), next = custom && !replace ? {...files} : {}
+/* pairs are [path, file]. A folder replaces the case and is cut down to what matters. */
+async function take(pairs, folder) {
+  const all = pairs.filter(([path]) => !path.split('/').slice(1, -1).some(part => SKIP.test(part)))
+  const readable = all.filter(([path]) => path.length <= 180 && types.some(t => path.toLowerCase().endsWith(t))), next = custom && !folder ? {...files} : {}
+  const [usable, heavy] = folder ? await choose(readable) : [readable, []]
+  if (folder && readable.length && !usable.length) return say('Every log and code file in that folder is over 480 KB. Cut the log down to the part around the failure.')
   if (!usable.length) return say(all.length ? 'Those files are not logs or source code. Try a .log, .txt or code file.' : 'That folder has no logs or source code.')
   if (usable.length + Object.keys(next).length > 30) return say(`That is ${usable.length + Object.keys(next).length} files. The limit is 30, so choose the log and the code around the failure.`)
-  if (usable.reduce((s, f) => s + f.size, 0) > 500000) return say('Those files are over 500 KB together. Cut the log down to the part around the failure.')
-  for (const f of usable) next[f.webkitRelativePath || f.name] = await f.text()
-  setFiles(next, true)
-  if (usable.length < all.length) say(`Added ${count(usable.length, 'file')} and skipped ${all.length - usable.length}. AUTOPSY reads logs and source code only.`)
+  if (usable.reduce((s, [, f]) => s + f.size, 0) > 500000) return say('Those files are over 500 KB together. Cut the log down to the part around the failure.')
+  const from = custom && !folder ? {...disk} : {}
+  for (const [name, f] of usable) { next[name] = await f.text(); from[name] = f }
+  setFiles(next, true); disk = from
+  if (heavy.length) say(`${heavy.join(', ')} did not fit in 480 KB and ${heavy.length == 1 ? 'was' : 'were'} left out. Cut out the part around the failure, save it as a smaller log and add it.`)
+  else if (usable.length < readable.length) say(`This folder has ${readable.length} logs and code files. AUTOPSY took ${usable.length}: logs first, then the code they name, then the newest code. Use Add files to add another one.`)
+  else if (usable.length < all.length) say(`Added ${count(usable.length, 'file')} and skipped ${all.length - usable.length}. AUTOPSY reads logs and source code only.`)
 }
-for (const [id, replace] of [['pickfiles', false], ['pickfolder', true]]) $(id).onchange = e => { const list = [...e.target.files]; e.target.value = ''; if (list.length) take(list, replace) }
+for (const [id, replace] of [['pickfiles', false], ['pickfolder', true]]) $(id).onchange = e => { const list = [...e.target.files]; e.target.value = ''; if (list.length) take(list.map(f => [f.webkitRelativePath || f.name, f]), replace) }
 
 let depth = 0
 const carriesFiles = e => e.dataTransfer?.types.includes('Files')
 addEventListener('dragenter', e => { if (carriesFiles(e)) { depth++; document.body.classList.add('dropping') } })
 addEventListener('dragleave', e => { if (carriesFiles(e) && --depth <= 0) { depth = 0; document.body.classList.remove('dropping') } })
 addEventListener('dragover', e => { if (carriesFiles(e)) e.preventDefault() })
-addEventListener('drop', e => { if (!carriesFiles(e)) return; e.preventDefault(); depth = 0; document.body.classList.remove('dropping'); take(e.dataTransfer.files, false) })
+addEventListener('drop', e => { if (!carriesFiles(e)) return; e.preventDefault(); depth = 0; document.body.classList.remove('dropping')
+  const entries = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry?.()).filter(Boolean), list = [...e.dataTransfer.files].map(f => [f.name, f])
+  if (!entries.some(x => x.isDirectory)) return take(list, false)
+  say('Reading the folder.'); walk(entries).then(found => take(found, true)) })
 
 /* ---------- investigating ---------- */
 const engineName = id => id == 'Rules' ? 'rules' : engines[id]?.label.split(' · ')[0] || id
@@ -249,11 +270,17 @@ function busy(on, waiting) { $('run').textContent = waiting ? 'Stop waiting' : o
 
 async function ask(model, signal) {
   let res
-  try { res = await fetch('/investigate', {method:'POST', signal, headers:{'Content-Type':'application/json'}, body:JSON.stringify({files, model, code:model ? $('code').value : ''})}) }
+  try { res = await fetch('/investigate', {method:'POST', signal, headers:{'Content-Type':'application/json'}, body:JSON.stringify({files, model, code:model ? $('code').value : '', simple:beginner})}) }
   catch (e) { if (e.name == 'AbortError') throw e; throw Error(silent('try again')) }
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw Error(typeof data.detail == 'string' ? data.detail : 'AUTOPSY could not read those files.')
   return data
+}
+/* A browser keeps the text a file had when it was added. Say so when the file has changed since, or the answer looks wrong. */
+async function outdated() {
+  const old = []
+  for (const name in disk) if (name in files) try { if (await disk[name].text() != files[name]) old.push(name) } catch { old.push(name) }
+  return old.length ? [`${old.join(', ')} changed on your disk after you added ${old.length == 1 ? 'it' : 'them'}, and this answer is about the old text. Add ${old.length == 1 ? 'it' : 'them'} again to check the new one.`] : []
 }
 /* The rules answer at once, so show that first. A model replaces the reasoning when it is ready. */
 async function investigate() {
@@ -265,20 +292,24 @@ async function investigate() {
   const mine = ++turn, signal = (stop = new AbortController()).signal
   say(''); busy(true)
   try {
-    r = await ask('', signal)
+    const old = await outdated()
+    const answer = await ask('', signal)
     if (mine != turn) return
+    r = answer; const id = newCase()
+    say(old.join())
     verification = null; reading = model ? {name:engineName(model), since:Date.now()} : null
     view = 'diagnosis'; drawTabs(); show('diagnosis')
     const first = proof()
     if (first) open = splitRef(first)[0]
     drawFilm(true); buildSpine(true)
     if (first) jump(first, {focus:false, sheet:false})
-    if (!model) return say(r.notes.join(' '))
+    remember(id, {files, r, verification, custom})
+    if (!model) return say([...old, ...r.notes].join(' '))
     sentTo = model; engineChanged(); busy(true, true); tick()
     const full = await ask(model, signal)
     if (mine != turn) return
     r = {...r, agents:full.agents, notes:full.notes, seconds:full.seconds}; reading = null
-    say(r.notes.join(' '))
+    say([...old, ...r.notes].join(' ')); remember(id, {files, r, verification, custom})
     if (['diagnosis', 'repair', 'report'].includes(view)) { const y = $('paper').scrollTop; show(view); $('paper').scrollTop = y }
   } catch (e) {
     if (mine != turn) return
@@ -292,32 +323,40 @@ function tick() {
   const t = $('elapsed'); if (t) t.textContent = Math.round((Date.now() - reading.since) / 1000) + ' s'
   setTimeout(tick, 500)
 }
+function setBeginner(on) {
+  beginner = on; $('beginner').setAttribute('aria-pressed', on)
+  try { localStorage.setItem('autopsy-beginner', on ? 1 : '') } catch { /* private window: just not remembered */ }
+}
+$('beginner').onclick = () => { setBeginner(!beginner); if (!r) return; const y = $('paper').scrollTop; drawFilm(); show(view); $('paper').scrollTop = y }
 $('runform').onsubmit = e => { e.preventDefault(); investigate() }
 
 /* ---------- the pages ---------- */
 let pasting = false
+/* Code pasted without an error or a time in it is checked as code, not read as a log. */
+const codeType = text => /^\s*(Uncaught |Unhandled )?(Traceback|Exception in|panic:|[\w.]*(Error|Exception)\s*(:|$))|\d\d:\d\d:\d\d|^\s*at .+:\d+/m.test(text) ? '.log' : /^\s*((async )?def \w+\W|class \w+.*:\s*$|from [\w.]+ import )/m.test(text) ? '.py' :
+  /^\s*(export |async )*(function\b|(const|let|var) [\w${[]+)/m.test(text) ? '.js' : '.log'
 const draw = {
   files() {
     const area = el('textarea', {id:'pasted', spellcheck:false, placeholder:'TypeError: Cannot read properties of undefined (reading \'name\')\n    at firstItem (basket.js:2:26)'})
     const usePaste = () => {
       if (!area.value.trim()) return area.focus()
-      const next = custom ? {...files} : {}; let name = 'pasted.log'
-      for (let n = 2; name in next; n++) name = `pasted-${n}.log`
+      const next = custom ? {...files} : {}, type = codeType(area.value); let name = 'pasted' + type
+      for (let n = 2; name in next; n++) name = `pasted-${n}${type}`
       setFiles({...next, [name]:area.value}, true)
     }
     return [
       el('div', {className:'target'}, el('h2', {}, custom && Object.keys(files).length ? 'Add more evidence' : 'Open a case'),
       el('p', {className:'lead'}, 'Add the log and the code around the failure.' + (narrow.matches ? '' : ' You can drop files anywhere on this page.')),
       el('div', {className:'row'}, button('Add files', () => $('pickfiles').click(), 'btn main'), button('Open folder', () => $('pickfolder').click()),
-        button('Paste an error', () => { pasting = !pasting; show('files'); if (pasting) $('pasted').focus() })),
-      pasting && el('div', {className:'paste'}, el('label', {htmlFor:'pasted'}, 'Error message, stack trace or log'), area,
+        button('Paste text', () => { pasting = !pasting; show('files'); if (pasting) $('pasted').focus() })),
+      pasting && el('div', {className:'paste'}, el('label', {htmlFor:'pasted'}, 'Error message, stack trace, log or code'), area,
         el('div', {className:'row'}, button('Use this text', usePaste, 'btn main'), button('Cancel', () => { pasting = false; show('files') })))),
       Object.keys(files).length > 0 && el('ul', {className:'files'}, Object.entries(files).map(([name, text]) => el('li', {},
         button(name, () => jump(name + ':1'), 'link'), el('small', {}, count(text.replace(/\n$/, '').split('\n').length, 'line')),
         el('button', {type:'button', className:'icon', 'aria-label':`Remove ${name}`, title:'Remove', onclick:() => { const {[name]:_, ...rest} = files; setFiles(rest, true) },
           innerHTML:'<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg>'})))),
       el('p', {className:'note'}, custom ? ['Want to see how it works first? ', button('Load the sample', sample, 'link'), '.'] : 'This is the sample: an online shop whose checkout starts timing out. Adding your own files replaces it.'),
-      el('p', {className:'note'}, online ? 'Your files are sent to this website to be analysed, and are not stored. Remove passwords and personal data first.' : 'Rules answer instantly and stay on this computer. An AI model also explains the cause and suggests code. Remove passwords from your files first.')]
+      el('p', {className:'note'}, online ? 'Your files are sent to this website to be analysed, and it does not store them. Your browser keeps a copy in the history on this computer. Remove passwords and personal data first.' : 'Rules answer instantly and stay on this computer. An AI model also explains the cause and suggests code. Remove passwords from your files first.'), past()]
   },
 
   diagnosis() {
@@ -325,21 +364,34 @@ const draw = {
     const firstError = r.events.find(e => e[2] == 'error')
     const codeAt = ref => { const [n, l] = splitRef(ref); return (files[n] || '').split(/\r?\n/)[l - 1]?.trim() || '' }
     const spots = r.locations.length ? r.locations.slice(0, 4) : leak ? [[`${leak[1]}:${leak[2]}`, codeAt(`${leak[1]}:${leak[2]}`)]] : []
+    const kind = r.problems[0]?.[1], same = r.cause == kind, listed = new Set(r.problems.map(p => p[0]))
+    const clean = r.unchecked.length ? ` The syntax of ${r.unchecked.join(', ')} was not checked, because AUTOPSY does that for Python and JSON only.` : Object.keys(files).some(n => /\.(py|json)$/i.test(n)) ? ' The code has no syntax errors.' : ''
+    const level = name => { const c = r.causes.find(x => x.name == name); return c && el('p', {className:'level'}, el('b', {}, `${c.level} evidence.`), ' ' + c.why) }
+    const top = r.causes.find(c => c.name == r.cause), tied = !top || top.evidence.some(ref => r.locations.some(l => l[0] == ref))
+    const others = r.causes.filter(c => c.name != kind && c.name != r.cause)
+    const simple = name => { const c = r.causes.find(x => x.name == name); return beginner && c && el('p', {className:'lead'}, c.meaning) }
     return [
-      el('div', {className:'slab' + (spots.length || firstError ? ' hit' : '')}, el('h2', {}, r.cause),
+      kind && el('div', {className:'slab hit'}, el('h2', {}, kind),
+        el('p', {className:'lead'}, kind == BROKEN ? `This is in the file itself. It cannot be used until ${r.problems.filter(p => p[1] == BROKEN).length == 1 ? 'this line is' : 'these lines are'} fixed.` : 'This is in the code itself. Check it before anything else.'), simple(kind), level(kind),
+        r.problems.flatMap(([ref,, why, code]) => [pointer(ref, code), el('p', {className:'why'}, why)]), same && spots.filter(([ref]) => !listed.has(ref)).map(([ref, code]) => pointer(ref, code))),
+      !same && el('div', {className:'slab' + (!kind && (spots.length || firstError) ? ' hit' : '')}, el('h2', {}, r.cause),
+      kind && el('p', {className:'lead'}, 'This is what the log shows.'),
       el('p', {className:'lead'}, leak ? `${leak[3]} takes a connection, and no line gives it back.` :
-        spots.length ? `The error points to ${spots.length == 1 ? 'this line' : 'these lines'}.` :
+        spots.length ? (tied ? `The error points to ${spots.length == 1 ? 'this line' : 'these lines'}.` : `The log names ${spots.length == 1 ? 'this line' : 'these lines'}, but perhaps for a different error.`) :
         firstError ? ['The first error is at ', refLink(firstError[0]), '. No uploaded code matches it.'] :
-        r.errors ? 'The errors are in the middle of a long log, and no uploaded code matches them. Cut the log down to the part around the failure.' : 'No error lines were found in these files.'),
+        r.errors ? 'The errors are in the middle of a long log, and no uploaded code matches them. Cut the log down to the part around the failure.' : `No error lines were found in these files.${clean}${Object.keys(files).some(n => /^pasted.*\.log$/.test(n)) ? ' The pasted text was read as a log. If it is code, add it as a file with its own ending, such as .py or .java.' : ' If it still fails, run it and add the error message.'}`), simple(r.cause), level(r.cause),
       spots.map(([ref, code]) => pointer(ref, code))),
-      el('p', {className:'note'}, `Read ${count(r.total, 'log line')} and found ${count(r.errors, 'error line')}. ` +
-        (Object.keys(files).some(n => n.endsWith('.py')) ? `Mapped ${count(r.edges.length, 'Python call')}.` : '')),
       el('div', {className:'block'}, el('h2', {}, 'How it got there'),
+        beginner && Object.values(r.agents).some(a => a.engine != 'Rules') && el('p', {className:'note'}, 'An AI model uses simple words only when beginner mode is on before you press Investigate.'),
         reading && el('p', {className:'reading'}, el('span', {}, `${reading.name} is reading the evidence. Until then, this is the answer from the rules.`), el('b', {id:'elapsed', 'aria-hidden':'true'}, '0 s')),
         el('dl', {className:'steps'}, Object.entries(r.agents).map(([role, a]) => el('div', {},
           el('dt', {}, el('h3', {}, ROLES[role] || role), el('small', {}, `${role}, ${engineName(a.engine)}`)),
-          el('dd', {}, a.finding, a.evidence?.length && el('div', {className:'refs'}, a.evidence.map(refLink)),
-            role == 'Recovery engineer' && (r.demo || a.patch) && el('div', {className:'refs'}, button('See the repair', () => show('repair', true), 'link'))))))),
+          el('dd', {}, finding(role, a).replace(/^\d{4}-\d\d-\d\d[T ][\d:.]+Z?\s*/, ''), a.evidence?.length && el('div', {className:'refs'}, a.evidence.map(refLink)),
+            role == 'Recovery engineer' && (r.demo || a.patch || r.fixes.length > 0) && el('div', {className:'refs'}, button('See the repair', () => show('repair', true), 'link'))))))),
+      el('p', {className:'note'}, `Read ${count(r.total, 'log line')} and found ${count(r.errors, 'error line')}. ` +
+        (Object.keys(files).some(n => n.endsWith('.py')) ? `Mapped ${count(r.edges.length, 'Python call')}.` : '')),
+      others.length > 0 && el('div', {className:'block'}, el('h2', {}, 'Other possible causes'),
+        el('ul', {className:'causes'}, others.map(c => el('li', {}, el('h3', {}, c.name), el('b', {}, c.level), el('div', {}, beginner && el('p', {}, c.meaning), el('p', {}, c.why), el('div', {className:'refs'}, c.evidence.map(refLink))))))),
       r.retrieval.length && el('div', {className:'block'}, el('h2', {style:'margin-bottom:14px'}, 'What it looked at'),
         r.retrieval.map(([ref, text]) => el('details', {}, el('summary', {}, isFileRef(ref) ? `${splitRef(ref)[0]}, from line ${splitRef(ref)[1]}` : `Guide: ${ref}`), isFileRef(ref) ? el('pre', {}, text) : el('p', {}, text))))]
   },
@@ -370,7 +422,7 @@ const draw = {
   },
 
   calls() {
-    if (!r.edges.length) return [el('h2', {}, 'Who calls what'), el('p', {className:'lead'}, 'The call map covers Python only, and these files have no Python functions that call others.')]
+    if (!r.edges.length) return [el('h2', {}, 'Who calls what'), el('p', {className:'lead'}, 'The call map covers Python that can be read, and these files have no such functions that call others.')]
     const box = el('div', {id:'graph'}), info = el('div', {className:'picked', role:'status'}, 'Select a function to see who calls it and what it calls.'), by = new Map()
     for (const [f, c, at] of r.edges) { const key = `${f}, ${place(at)}`; by.set(key, [...(by.get(key) || []), c]) }
     drawCalls(box, info)
@@ -379,9 +431,15 @@ const draw = {
   },
 
   repair() {
-    const a = r.agents['Recovery engineer'], name = engineName(a.engine), out = []
+    const a = r.agents['Recovery engineer'], name = engineName(a.engine), out = [], fixes = corrected()
+    if (fixes.length) {
+      const sure = fixes.every(([n]) => r.cleared.includes(n))
+      out.push(el('h2', {}, 'Suggested change'), el('p', {className:'lead'}, kindOf() == BROKEN ? 'A dot becomes a comma in the marked lines. Compare both versions before you use one.' : 'If the marked line is a slip, a comma would replace the dot. Check that this is what you meant.'),
+        el('p', {className:'note'}, sure ? 'AUTOPSY checked the changed text again and found no more problems of this kind. The program itself was not run.' : 'Other problems remain after this change.'),
+        fixes.map(([n, before, after, whole]) => [el('div', {className:'codehead'}, el('h3', {}, n), el('div', {className:'refs'}, button('Copy file', copy(whole, 'Copy file')), button('Save file', () => save(n.split('/').pop(), whole)))), compare(before, after)]))
+    }
     if (r.demo) {
-      const checks = el('div', {}), diff = r.diff.split('\n').slice(3).filter((l, i, all) => l || i < all.length - 1)
+      const checks = el('div', {})
       const results = () => {
         const cell = v => el('td', {className:v == 'saved' || v === 0 ? 'ok' : 'no'}, v === 'timeout' ? 'timed out' : String(v))
         const {Before, After} = verification, row = (name, get) => el('tr', {}, el('th', {scope:'row'}, name), cell(get(Before)), cell(get(After)))
@@ -390,20 +448,23 @@ const draw = {
       }
       if (verification) results()
       out.push(el('h2', {}, 'Always give the connection back'), el('p', {className:'lead'}, 'The finally block returns the connection even when the write fails. This is a prepared repair for the sample, not one written by AI.'),
-        el('div', {className:'block', style:'margin-top:22px'}, el('pre', {className:'diff'}, diff.map(l => el('div', {className:{'+':'add', '-':'cut'}[l[0]] || '', 'data-sign':{'+':'+', '-':'−'}[l[0]] || ''}, l.slice(1) || ' ')))),
+        el('div', {className:'block', style:'margin-top:22px'}, compare(r.original, r.fixed, {names:['Original', 'Repaired']})),
         el('div', {className:'row'}, button('Check this repair', async e => {
           e.target.disabled = true
-          try { verification = await (await fetch('/verify')).json(); results() } catch { say(silent('try again')) }
+          try { verification = await (await fetch('/verify')).json(); results(); remember(newCase(), {files, r, verification, custom}) } catch { say(silent('try again')) }
           e.target.disabled = false
         }, 'btn main'), button('Save patch', () => save('checkout.patch', r.diff))), checks)
-    } else if (!a.patch && !a.test) {
-      out.push(el('h2', {}, 'What to try'), el('p', {className:'lead'}, a.finding),
+    } else if (!a.patch && !a.test && !fixes.length) {
+      out.push(el('h2', {}, 'What to try'), el('p', {className:'lead', style:'white-space:pre-line;overflow-wrap:anywhere'}, finding('Recovery engineer', a)),
         a.engine == 'Rules' && el('p', {className:'note'}, online && !Object.keys(engines).length ? 'This website uses fixed rules, so it can point the way but not write the repair.' : 'Rules can only point the way. Choose an AI model at the top and investigate again to get suggested code.'))
     }
     if (a.patch || a.test) {
       const code = (title, text) => text && [el('div', {className:'codehead'}, el('h3', {}, title), button('Copy', copy(text))), el('pre', {}, text)]
-      out.push(el('div', {className:r.demo ? 'block' : ''}, el('h2', {}, `Suggested by ${name}`), el('p', {className:'lead'}, a.finding),
-        el('p', {className:'note'}, 'Nobody has run this code. Read it and test it before you use it.'), code('Repair', a.patch), code('Test', a.test)))
+      const twin = a.patch && replaced(a.patch), at = proof() && splitRef(proof()), around = !twin && at && !isLog(at[0]) && files[at[0]].split(/\r?\n/).slice(Math.max(0, at[1] - 5), at[1] + 4).join('\n')
+      const sides = !a.patch ? null : twin ? [el('p', {className:'note'}, `Compared with ${twin.name}, from line ${twin.line}.`), compare(dedent(twin.text), dedent(a.patch), {from:twin.line, names:['Original', 'Suggested by ' + name]})] :
+        [around && [el('p', {className:'note'}, 'The suggestion does not name one function in your files, so it cannot be compared line by line. This is your code around the failure.'), el('pre', {}, around)], el('pre', {style:'margin-top:12px'}, a.patch)]
+      out.push(el('div', {className:r.demo || fixes.length ? 'block' : ''}, el('h2', {}, `Suggested by ${name}`), el('p', {className:'lead'}, a.finding),
+        el('p', {className:'note'}, 'Nobody has run this code. Read it and test it before you use it.'), a.patch && el('div', {className:'codehead'}, el('h3', {}, 'Repair'), button('Copy', copy(a.patch))), sides, code('Test', a.test)))
     }
     return out
   },
@@ -411,15 +472,18 @@ const draw = {
   report() {
     const text = report()
     return [el('h2', {}, 'Report'), el('p', {className:'lead'}, 'Everything found, ready to share or hand in.'),
-      el('div', {className:'row'}, button('Download Markdown', () => save('incident.md', text), 'btn main'), button('Download JSON', () => save('incident.json', JSON.stringify({...r, verification}, null, 2))), button('Copy', copy(text))),
+      el('div', {className:'row'}, button('Save as PDF', () => print(), 'btn main'), button('Download Markdown', () => save('incident.md', text)), button('Download JSON', () => save('incident.json', JSON.stringify({...r, verification}, null, 2))), button('Copy', copy(text))),
+      el('p', {className:'note'}, 'Save as PDF opens the print window. Choose Save as PDF or Microsoft Print to PDF as the printer.'),
       el('pre', {style:'margin-top:22px'}, text)]
   }
 }
 
-const copy = text => async e => {
+/* In beginner mode the rules speak in simple words. An answer from a model is shown as it was written. */
+const finding = (role, a) => beginner && a.engine == 'Rules' && r.plain[role] || a.finding
+const copy = (text, label = 'Copy') => async e => {
   const b = e.currentTarget
   try { await navigator.clipboard.writeText(text); b.textContent = 'Copied' } catch { b.textContent = 'Copy did not work' }
-  setTimeout(() => { b.textContent = 'Copy' }, 1600)
+  setTimeout(() => { b.textContent = label }, 1600)
 }
 function save(name, text) {
   const a = el('a', {href:URL.createObjectURL(new Blob([text], {type:'text/plain'})), download:name})
@@ -427,8 +491,9 @@ function save(name, text) {
 }
 function report() {
   return ['# AUTOPSY X / ' + (r.demo ? 'Sample incident' : 'Local incident'), new Date().toISOString(), Object.keys(files).join(', '), '## Preliminary diagnosis', r.cause,
-    ...r.locations.map(([ref, code]) => `${ref}  ${code}`), ...r.suspects, ...r.notes,
-    ...Object.entries(r.agents).map(([k, v]) => [`## ${k} (${v.engine})`, v.finding, (v.evidence || []).join(', '), v.patch, v.test].filter(Boolean).join('\n')),
+    ...r.causes.map(c => `${c.level} evidence: ${c.name}. ${c.why}`),
+    ...r.problems.map(([ref, kind, why, code]) => `${ref}  ${code}\n${kind}: ${why}`), ...r.locations.map(([ref, code]) => `${ref}  ${code}`), ...r.suspects, ...r.notes,
+    ...Object.entries(r.agents).map(([k, v]) => [`## ${k} (${v.engine})`, finding(k, v), (v.evidence || []).join(', '), v.patch, v.test].filter(Boolean).join('\n')),
     '## Timeline (up to 250 entries)', ...r.events.map(e => e[0] + ' ' + e[3]), '## Retrieved evidence', ...r.retrieval.map(x => x.join('\n')), r.diff && '## Reference repair\n' + r.diff,
     r.demo && '## Reference replay\n' + (verification ? JSON.stringify(verification, null, 2) : 'Not run'), 'Review all generated suggestions manually.'].filter(Boolean).join('\n\n')
 }
@@ -526,6 +591,6 @@ if (Spine) Spine.onbreak = (x, y, unit) => {
 }
 addEventListener('scroll', () => { if (!$('intro').hidden) Spine?.scroll(scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight)) }, {passive:true})
 for (const b of document.querySelectorAll('[data-enter]')) b.onclick = async () => { if (b.dataset.enter == 'own') return setFiles({}, true); if (await sample()) investigate() }
-drawTabs(); drawFilm()
+try { setBeginner(!!localStorage.getItem('autopsy-beginner')) } catch { /* starts off */ }
 try { split(+localStorage.getItem('autopsy-split')) } catch { split() }
-if (location.hash == '#case') sample(); else { $('intro').hidden = false; Spine?.hero() }
+addEventListener('DOMContentLoaded', () => { drawTabs(); drawFilm(); if (location.hash == '#case') sample(); else { $('intro').hidden = false; Spine?.hero() } })

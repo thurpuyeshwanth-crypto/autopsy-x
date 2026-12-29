@@ -1,8 +1,8 @@
 {
   "name": "autopsy",
   "displayName": "AUTOPSY X",
-  "version": "0.2.0",
-  "description": "Investigate software failures in most programming languages from logs and source code: timeline, likely cause, failing code line and a repair plan.",
+  "version": "0.3.0",
+  "description": "Investigate software failures in most programming languages from logs and source code: timeline, likely cause, syntax mistakes, failing code line and a repair plan.",
   "author": { "name": "AUTOPSY X" },
   "keywords": ["debugging", "incident", "logs", "root-cause"]
 }

@@ -1,5 +1,6 @@
 """Rule-based failure analysis shared by the web app and the Claude plugin. Standard library only."""
-import ast, re
+import ast, json, re, sys
+from collections import Counter
 
 SOURCES = tuple("""
 .py .js .jsx .mjs .cjs .ts .tsx .java .kt .kts .scala .groovy .go .rs .c .h .cc .cpp .cxx .hpp .cs .vb .rb .php .swift .m .mm
@@ -28,6 +29,34 @@ guides = {
     'Disk full':'No space left on the device. Check free space, log rotation and leftover temporary files.',
     'Access denied':'The process lacks permission. Check the user it runs as and the owner and mode of the target.',
     'Timeout':'An operation took too long. Check the slow dependency, its load, and the timeout and retry settings.'
+}
+
+# The same causes for someone new to programming: what it means, and what to do first.
+plain = {
+    'Possible connection leak':('The program borrows a connection to the database and never gives it back. Like library books that never return, soon there are none left to lend.','Give the connection back when the work is done, even if the work fails.'),
+    'Pool exhaustion':('The program keeps a small set of database connections to share. All of them were in use, so the next request waited and gave up.','Look for work that holds a connection too long or never returns it.'),
+    'Slow work or a small pool':('Every connection may have been given back correctly, but too slowly, or there were too few for the number of users.','Measure how long each connection is held before making the pool bigger.'),
+    'Untrusted certificate':('A secure website shows a certificate, like an identity card. This one was out of date or not trusted, so the program refused to connect.','Check the certificate dates, and that the clock on this computer is right.'),
+    'Connection refused':('The program tried to reach another program, and nobody answered at that address.','Check that the other program is running, and that the address and port are right.'),
+    'Missing key':('The program looked up a name in a collection, like a word in a dictionary, and it was not there.','Print the data just before this line and see which name is missing.'),
+    'Endless recursion':('A function kept calling itself and never stopped, until the computer ran out of room to keep track.','Find the condition that should stop it, and check that it is ever reached.'),
+    'Null value':('The program expected a value and got nothing, then tried to use that nothing.','Find where the value comes from, and decide what should happen when there is none.'),
+    'Zero denominator':('The program divided by zero, which has no answer. Often a list was empty, so its count was zero.','Check for zero before dividing.'),
+    'Missing file':('The program tried to open a file that is not where it looked.','Check the file name and the folder the program is started from.'),
+    'Import failure':('The code uses a package that this computer does not have, or that has another name.','Install the package for the same Python, Node or other runtime that runs the program.'),
+    'Index out of range':('The program asked for an item past the end of a list, such as the fourth of three. Counting starts at 0.','Print the length of the list, and check the first and last position used.'),
+    'Out of memory':('The program needed more memory than the computer would give it.','Look for something that keeps growing, or handle the data in smaller parts.'),
+    'Memory access fault':('The program touched a part of memory that does not belong to it, so the system stopped it.','Check array sizes and pointers near this line.'),
+    'Type mismatch':('Two kinds of values were mixed that do not fit, such as adding a number to text.','Print the type of each value on this line and convert one of them.'),
+    'Invalid data':('The program tried to read some data, but it was not in the expected format.','Look at the raw data itself. It is often empty or an error page.'),
+    'Database schema mismatch':('The program asked the database for a table or column that does not exist there.','Check the spelling, and that the latest database changes were applied.'),
+    'Syntax or build error':('The code breaks the grammar rules of its language, like a sentence with the wrong punctuation. The computer cannot start reading it.','Fix the marked line. One wrong comma, dot or bracket is enough.'),
+    'Likely coding mistake':('The marked line looks like a typing slip. It may be allowed, but it probably does not do what was meant.','Read the marked line slowly and compare each comma, dot and bracket.'),
+    'Concurrent access':('Two parts of the program used the same thing at the same moment and got in each other\'s way.','Let only one of them use it at a time.'),
+    'Disk full':('There is no space left to save anything.','Free some space, then check for logs or temporary files that keep growing.'),
+    'Access denied':('The program is not allowed to open or change this item.','Check which user runs the program and who owns the file.'),
+    'Timeout':('The program waited for an answer, and it took too long, so it gave up.','Find out which service was slow at that moment.'),
+    'Insufficient evidence':('These files do not show what went wrong. That does not mean that nothing is wrong.','Run the program again, copy the full error message and add it here.'),
 }
 
 # Text that identifies each guide entry in an error line, across languages. The first match in a line wins.
@@ -102,6 +131,219 @@ def unreleased(f):
         return bool(names.get(id(c),set()) & named) or ast.unparse(c.func.value) in bare
     return [c for c in calls if c.func.attr in ('acquire','getconn') and id(c) not in managed and not released(c)]
 
+def stop(src, parse):
+    """Line, column and reason where the parser gives up, or None if it reads everything."""
+    try:
+        parse(src)
+    except (SyntaxError, json.JSONDecodeError) as e:
+        return e.lineno or 1, getattr(e,'colno',None) or getattr(e,'offset',None) or 1, e.msg
+
+def unreadable(src, parse):
+    """Up to three places the parser rejects: line, reason, and the line with a dot turned into a comma if that repairs it."""
+    found = []
+    for _ in range(6):
+        at = stop(src,parse)
+        if not at:
+            break
+        number,column,reason = at
+        lines, fixed = src.split('\n'), ''
+        line = lines[number-1] if number<=len(lines) else ''
+        if len(src)<=100_000:  # each try reads the whole file again
+            for i in sorted((i for i,c in enumerate(line) if c=='.'),key=lambda i:abs(i+1-column))[:4]:
+                attempt = '\n'.join([*lines[:number-1],line[:i]+','+line[i+1:],*lines[number:]])
+                after = stop(attempt,parse)
+                if not after or after[:2]>(number,column):
+                    src, fixed = attempt, line[:i]+','+line[i+1:]
+                    break
+        if found and found[-1][0]==number:  # several slips in one line are one problem
+            found[-1] = (number,found[-1][1],fixed or line)
+        else:
+            found.append((number,reason,fixed))
+        if not fixed:
+            break
+    return found
+
+def spaced(text):
+    return f'There is a space after the dot in "{text}". A dot may have replaced a comma.'
+
+def odd_python(tree, src):
+    """Valid Python that fails when it runs, or that looks like a comma typed as a dot: {line: message}."""
+    found, nodes = {}, list(ast.walk(tree))
+    imports = [n for n in nodes if isinstance(n,(ast.Import,ast.ImportFrom))]
+    bound = Counter([n.name for n in nodes if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef))]
+                    +[n.id for n in nodes if isinstance(n,ast.Name) and not isinstance(n.ctx,ast.Load)]
+                    +[n.arg for n in nodes if isinstance(n,ast.arg)]
+                    +[(a.asname or a.name).split('.')[0] for n in imports for a in n.names])
+    known = {f.name:f.args for f in tree.body if isinstance(f,(ast.FunctionDef,ast.AsyncFunctionDef)) and not f.decorator_list and bound[f.name]==1}
+    functions = [n for n in nodes if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef))]
+    def names_in(body):
+        body = list(body)
+        return {n.id for n in body if isinstance(n,ast.Name) and not isinstance(n.ctx,ast.Load)}|{n.arg for n in body if isinstance(n,ast.arg)}
+    local = [(f.lineno,f.end_lineno,names_in(ast.walk(f))) for f in functions]
+    shared = names_in(n for s in tree.body if not isinstance(s,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)) for n in ast.walk(s))
+    def variable(name, line):
+        return name in shared or any(name in names for start,end,names in local if start<=line<=end)
+    for c in nodes:
+        if not isinstance(c,ast.Call) or not isinstance(c.func,ast.Name) or c.func.id not in known:
+            continue
+        if any(isinstance(a,ast.Starred) for a in c.args) or any(k.arg is None for k in c.keywords):
+            continue
+        wants = known[c.func.id]
+        names = [a.arg for a in wants.posonlyargs+wants.args]
+        needed = names[len(c.args):len(names)-len(wants.defaults)]+[a.arg for a,d in zip(wants.kwonlyargs,wants.kw_defaults) if d is None]
+        missing = [n for n in needed if n not in {k.arg for k in c.keywords}]
+        if missing:
+            dotted = next((ast.unparse(a) for a in c.args if isinstance(a,ast.Attribute) and a.end_lineno==c.lineno and variable(a.attr,c.lineno)),'')  # self.order is no slip if there is no variable called order
+            found.setdefault(c.lineno,f"{c.func.id} also needs {', '.join(missing)}, and this call does not pass it."
+                             +(f' A dot may have replaced a comma in "{dotted[-60:]}".' if dotted else ''))
+    raw = [line.encode() for line in src.split('\n')]
+    waiting = [(tree,False)]  # only inside (...) or [...], where a comma could belong
+    while waiting:
+        n,inside = waiting.pop()
+        within = inside or isinstance(n,(ast.Call,ast.List,ast.Tuple,ast.Set))
+        waiting += [(child,inside if isinstance(n,ast.Call) and child is n.func else within) for child in ast.iter_child_nodes(n)]
+        if inside and isinstance(n,ast.Attribute):
+            line, name = raw[n.end_lineno-1], n.attr.encode()
+            start = n.end_col_offset-len(name)
+            if line[start-1:start] in (b' ',b'\t') and line[start:n.end_col_offset]==name and line[:start].rstrip().endswith(b'.'):
+                found.setdefault(n.end_lineno,spaced(line[:n.end_col_offset].decode().strip()[-60:]))
+    for n in imports:
+        m = re.search(r'\w+\.[ \t]+\w+',raw[n.lineno-1].decode().split('#')[0])
+        if m:
+            found.setdefault(n.lineno,spaced(m[0]))
+    return found
+
+BRACES = ('.js','.jsx','.mjs','.cjs','.ts','.tsx','.java','.kt','.kts','.scala','.groovy','.go','.rs','.c','.h','.cc','.cpp','.cxx','.hpp','.cs','.swift','.dart')
+quiet = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|`(?:\\.|[^`\\])*`',re.S)
+DOTTED = re.compile(r'[\w$]\(([^(){};<>]*[\w$\])]\.[ \t]+[\w$][^(){};<>]*)\)')  # no < or >: page text in JSX has full stops
+PARAMETERS = re.compile(r'\bfunction\b[\s*]*[\w$]*\s*\(([\w$\s,]*[\w$]\.[\w$][\w$\s,.]*)\)')
+
+def odd_braces(name, src):
+    """The same slip in languages without a parser here. Only the inside of (...) is read, with strings and comments blanked."""
+    code = quiet.sub(lambda m:re.sub(r'[^\n]',' ' if m[0][0]=='/' else '_',m[0]),src)
+    found = {}
+    for m in DOTTED.finditer(code):
+        at = m.start(1)+re.search(r'[\w$\])]\.[ \t]+[\w$]',m[1]).start()
+        start, end = max(m.start(1),src.rfind('\n',0,at)+1), min(m.end(1),(src+'\n').find('\n',at))
+        found[code.count('\n',0,at)+1] = spaced(src[start:end].strip()[:60])
+    if name.endswith(BRACES[:6]):
+        for m in PARAMETERS.finditer(code):
+            found.setdefault(code.count('\n',0,m.start(1))+1,f'The parameters "{m[1].strip()[:60]}" contain a dot. A dot may have replaced a comma.')
+    return found
+
+def comma_line(line):
+    """The line with its one suspicious dot turned into a comma, or nothing if it is not clear which dot is meant."""
+    for slip in (r'(?<=[\w$\])"\'])\.[ \t]+(?=[\w$"\'])',r'(?<=[\w$\])])\.(?=[A-Za-z_$])'):
+        dots = list(re.finditer(slip,line))
+        if dots:
+            return line[:dots[0].start()]+', '+line[dots[0].end():] if len(dots)==1 else ''
+    return ''
+
+def with_lines(text, changes):
+    lines = lines_of(text)
+    for number,line in changes.items():
+        lines[number-1] = line
+    return '\n'.join(lines)
+
+def suggest(files, problems, fixes):
+    """Whole replacement lines as [place, line], and the files in which the same check then finds nothing."""
+    by, kept, cleared = {}, [], []
+    for at,line in fixes:
+        name,number = at.rsplit(':',1)
+        by.setdefault(name,{})[int(number)] = line
+    for name,changes in by.items():
+        left = {p[0] for p in check_code({name:with_lines(files[name],changes)})[0]}
+        kept += [[f'{name}:{n}',line] for n,line in changes.items() if f'{name}:{n}' not in left]
+        if not left:
+            cleared.append(name)
+    return kept,cleared
+
+def near_first(events, errors):
+    """The log up to where a different known error begins. A code line named after that belongs to the later error."""
+    named = [(next((k for k,s in signatures.items() if s.search(e[3])),None),e[0]) for e in errors]
+    named = [x for x in named if x[0]]
+    later = next((at for k,at in named if k!=named[0][0]),None)
+    if not later:
+        return events
+    ids = [e[0] for e in events]
+    start, end = ids.index(named[0][1]), ids.index(later)
+    return events[:next((i for i in range(start+1,end) if 'Traceback' in events[i][3]),end)]  # Python names the lines before the error
+
+def weigh(problems, errors, locations, suspects):
+    """Every possible cause with how well the evidence supports it: Strong, Medium or Weak. The order is the order to check them."""
+    causes = []
+    def add(name, level, why, evidence):
+        causes.append(dict(name=name,level=level,why=why,evidence=evidence[:5],meaning=plain[name][0],step=plain[name][1]))
+    broken = [p[0] for p in problems if p[1]=='Syntax or build error']
+    likely = [p for p in problems if p[1]!='Syntax or build error']
+    if broken:
+        add('Syntax or build error','Strong','The file was read with a real parser, and it stopped here.',broken)
+    if likely:
+        certain = any('also needs' in p[2] or 'contain a dot' in p[2] for p in likely)
+        add('Likely coding mistake','Medium' if certain else 'Weak','The code does not fit together as written, but it was not run.' if certain else 'It only looks unusual. The line could be correct.',[p[0] for p in likely])
+    named = [(next((k for k,s in signatures.items() if s.search(e[3])),None),e[0]) for e in errors]
+    order = list(dict.fromkeys(k for k,_ in named if k))
+    for i,name in enumerate(order[:4]):
+        lines = [at for k,at in named if k==name]
+        if any(c['name']==name for c in causes):
+            continue
+        if i:
+            add(name,'Weak',f'It appears only after "{order[0]}", so it may be a result of that.',lines)
+        elif name=='Pool exhaustion' and suspects:
+            add('Possible connection leak','Medium','The log shows no free connections, and the code takes one without giving it back.',[*lines[:3],*(s.split(' · ')[0] for s in suspects[:2])])
+            add('Slow work or a small pool','Weak','It would give the same message. These files neither show it nor rule it out.',lines)
+        elif named[0][0]!=name:
+            add(name,'Medium','The log has this known error, but an earlier error line was not recognised.',lines)
+        elif locations and name!='Pool exhaustion':
+            add(name,'Strong','The first error is a known one, and the log points to a line in your code.',[*lines[:3],*(l[0] for l in locations[:2])])
+        else:
+            add(name,'Medium','The first error is a known one, but the log does not tie it to a line of your code.',lines)
+    return causes
+
+def lines_of(text):
+    return text.lstrip('\ufeff').replace('\r\n','\n').split('\n')
+
+def check_code(files):
+    """Mistakes visible in the files themselves, without any log: [place, kind, message, line], the files whose syntax was not checked, and suggested lines."""
+    broken, likely, unchecked, fixes = [], [], [], []
+    for name,text in files.items():
+        lines, kind = lines_of(text), name.lower()
+        src, stops, odd = '\n'.join(lines), [], {}
+        try:
+            if kind.endswith('.py'):
+                reader = f'Python {sys.version_info[0]}.{sys.version_info[1]} cannot read this line'
+                stops = unreadable(src,ast.parse)
+                odd = {} if stops else odd_python(ast.parse(src),src)
+            elif kind.endswith('.json'):
+                reader = 'This is not valid JSON'
+                stops = [] if json_lines(lines) else unreadable(src,json.loads)
+                if any(re.search(r'//|/\*',lines[n-1]) for n,_,_ in stops if n<=len(lines)):
+                    stops = []  # settings files that allow comments
+            elif kind.endswith(SOURCES) and not kind.endswith('.md'):
+                unchecked.append(name)
+                odd = odd_braces(kind,src) if kind.endswith(BRACES) else {}
+        except (ValueError,RecursionError,MemoryError):
+            unchecked.append(name)
+        def row(n, kind, message):
+            return [f'{name}:{n}',kind,message,lines[n-1].strip()[:200] if n<=len(lines) else '']
+        broken += [row(n,'Syntax or build error',f'{reader}: {reason[:1].lower()+reason[1:]}.'.replace('?.','?')+(f' A dot may have replaced a comma. Try: {fixed.strip()[:200]}' if fixed else '')) for n,reason,fixed in stops]
+        likely += [row(n,'Likely coding mistake',odd[n]) for n in sorted(odd)]
+        fixes += [[f'{name}:{n}',fixed] for n,_,fixed in stops if fixed]
+        fixes += [[f'{name}:{n}',line] for n in sorted(odd) if 'comma' in odd[n] and (line := comma_line(lines[n-1]))]
+    problems = (broken+likely)[:12]
+    return problems,unchecked,[f for f in fixes if f[0] in {p[0] for p in problems}]
+
+def json_lines(lines):
+    """True for logs that hold one JSON object per line, and for .json files that are not JSON at all."""
+    first = next((l.strip() for l in lines if l.strip()),'')
+    if first[:1] not in ('{','['):
+        return True
+    try:
+        json.loads(first)
+        return sum(bool(l.strip()) for l in lines)>1
+    except ValueError:
+        return False
+
 def inspect_code(files):
     edges, suspects, notes = [], [], []
     for name, src in files.items():
@@ -109,8 +351,8 @@ def inspect_code(files):
             continue
         try:
             tree = ast.parse(src)
-        except (SyntaxError, ValueError, RecursionError) as e:
-            notes.append(f'{name}: {e}')
+        except (SyntaxError, ValueError, RecursionError):
+            notes.append(f'{name} could not be read as Python, so its calls and connection leaks were not checked.')
             continue
         for f in ast.walk(tree):
             if not isinstance(f,(ast.FunctionDef,ast.AsyncFunctionDef)):
@@ -129,7 +371,20 @@ def retrieve(query, corpus):
     ranked = sorted(((len(q & tokens(v)),k,v) for k,v in corpus.items()),reverse=True)
     return [[k,v[:900]] for score,k,v in ranked if score][:4]
 
-def analyse(files):
+def analyse(files, hide=None):
+    """hide removes secrets. The code is checked before that, because a removed secret can leave code that does not parse."""
+    problems, unchecked, fixes = check_code(files)
+    fixes, cleared = suggest(files,problems,fixes)
+    if hide:
+        shown = {k:hide(v) for k,v in files.items()}
+        problems, found = [], problems
+        for at,kind,message,line in found:  # a message quotes only its own line, and a quoted part of a secret is not recognisable
+            name,number = at.rsplit(':',1)
+            safe, full = ((lines_of(t[name])+[''])[int(number)-1] for t in (shown,files))
+            if safe!=full:
+                fixes = [f for f in fixes if f[0]!=at]
+            problems.append([at,kind,message if safe==full else 'There is a mistake in this line. The details are left out because it holds private data.',safe.strip()[:200]])
+        files = shown
     edges, suspects, notes = inspect_code(files)
     events, chunks = [], {}
     for name,src in files.items():
@@ -153,4 +408,7 @@ def analyse(files):
     pool = bool(refs) and refs[0][0]=='Pool exhaustion'
     cause = 'Possible connection leak' if pool and suspects else refs[0][0] if refs else 'Insufficient evidence'
     repair = refs[0][1] if refs else 'Collect a timestamped traceback and matching source revision.'
-    return dict(cause=cause,repair=repair,pool=pool,events=events,errors=errors,edges=edges,suspects=suspects,notes=notes,refs=refs,evidence=evidence,locations=locate(files,events))
+    if problems and not refs:  # nothing in the log explains the failure, but the code does
+        cause, repair = problems[0][1], f'{problems[0][0]}: {problems[0][2]}'
+    located = locate(files,events)
+    return dict(causes=weigh(problems,errors,locate(files,near_first(events,errors)),suspects),fixes=fixes,cleared=cleared,problems=problems,unchecked=unchecked,cause=cause,repair=repair,pool=pool,events=events,errors=errors,edges=edges,suspects=suspects,notes=notes,refs=refs,evidence=evidence,locations=located)

@@ -31,6 +31,16 @@ class PluginTests(unittest.TestCase):
         self.assertIn('sample/checkout.py:6', data['unreleased_resources'][0])
         self.assertEqual(len(data['timeline']), 5)
 
+    def test_code_without_a_log(self):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, 'shop.py').write_text('def total(price. count):\n    return price * count\n')
+            Path(d, 'main.go').write_text('package main\n')
+            r = talk(d, call('shop.py', 'main.go'))[1]['result']
+        data = json.loads(r['content'][0]['text'])
+        self.assertEqual((data['lead'], data['syntax_not_checked']), ('Syntax or build error', ['main.go']))
+        self.assertEqual(data['code_problems'][0]['at'], 'shop.py:1')
+        self.assertIn('total(price, count)', data['code_problems'][0]['problem'])
+
     def test_refuses_bad_paths(self):
         with tempfile.TemporaryDirectory() as d:
             project = Path(d, 'project'); project.mkdir()

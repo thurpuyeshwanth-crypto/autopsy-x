@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="/ui/style.css">
 <script src="/ui/spine.js" defer></script>
 <script src="/ui/app.js" defer></script>
+<script src="/ui/extras.js" defer></script>
 </head>
 <body>
 <canvas id="xray" aria-hidden="true"></canvas>
@@ -45,6 +46,7 @@
   <header>
     <button id="home" type="button" title="Back to the opening">Autopsy X</button>
     <form id="runform">
+      <button id="beginner" type="button" class="btn" aria-pressed="false">Beginner mode</button>
       <label class="sr" for="engine">Who investigates</label>
       <select id="engine"><option value="">Rules only, no AI</option></select>
       <label class="sr" for="model">Ollama model name</label>
@@ -72,6 +74,7 @@
     </section>
   </main>
 </div>
+<div id="print"></div>
 <div id="drop" aria-hidden="true">Drop to open the case</div>
 <input id="pickfiles" type="file" multiple hidden>
 <input id="pickfolder" type="file" webkitdirectory hidden>

@@ -9,6 +9,8 @@
 ## Rules
 
 - **Yellow (`--mark`) is the failure and nothing else:** the broken bone, the failing line, the ribbon between them and the finding. Never a button or a decoration. If nothing failed, nothing is yellow.
+- **Two versions of code** use coral for what goes and green for what comes, never yellow. Evidence levels are words, not colours or percentages.
+- **The printed report** is dark ink on white, with yellow only on the failing line.
 - **The ribbon** joins the failing line to the diagnosis. The finding and its proof are always on screen together.
 - Blue is lit film. Pale blue-white is bone, text and the main button. Amber is a warning, coral an error in text, green a success, and each comes with a word.
 - **Type:** Archivo. Headings are the narrowest, heaviest cut, set big and tight. Reading text is the normal width at 16px or more. Monospace is only for code, logs and file names.

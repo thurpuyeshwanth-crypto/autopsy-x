@@ -13,9 +13,10 @@ MAX_FILES, MAX_BYTES = 30, 500_000
 
 ABOUT = (
     'Analyse logs together with the related source code, in any common programming language. Returns an ordered timeline '
-    'of errors and warnings, a lead based on known error signatures, the source lines the errors point to, and for Python '
-    'the call map and calls that acquire a resource without a visible release. The lead is a hint, not a proven cause: '
-    'confirm it against the code. ')
+    'of errors and warnings, a lead based on known error signatures, the source lines the errors point to, mistakes in the '
+    'code itself (syntax errors in Python and JSON, and likely slips such as a dot typed for a comma), and for Python '
+    'the call map and calls that acquire a resource without a visible release. Works on source files alone when there is '
+    'no log. The lead is a hint, not a proven cause: confirm it against the code. ')
 
 TOOL = {
     'name': 'investigate_failure',
@@ -27,7 +28,7 @@ TOOL = {
         'type': 'object',
         'properties': {'paths': {
             'type': 'array', 'items': {'type': 'string'}, 'minItems': 1, 'maxItems': MAX_FILES,
-            'description': 'Log and source files, absolute or relative to the project folder. Include at least one log.'}},
+            'description': 'Log and source files, absolute or relative to the project folder. Include the log if there is one.'}},
         'required': ['paths']},
     'annotations': {'readOnlyHint': True, 'openWorldHint': False},
 }
@@ -95,8 +96,12 @@ def summarise(files):
     keep = sorted({*range(max(0, first - 10), first), *marked[:20], *marked[-20:]})
     return {
         'lead': a['cause'],
-        'lead_basis': 'Matches the earliest known error signature in the log. Verify before relying on it.',
+        'lead_basis': ('Matches the earliest known error signature in the log.' if a['refs'] else 'No known error in a log.' + (' Based on the code itself.' if a['problems'] else '')) + ' Verify before relying on it.',
+        'possible_causes': [{k: c[k] for k in ('name', 'level', 'why', 'evidence')} for c in a['causes']],
         'guidance': a['repair'],
+        'code_problems': [dict(zip(('at', 'kind', 'problem', 'code'), p)) for p in a['problems']],
+        'suggested_lines': [dict(zip(('at', 'code'), f)) for f in a['fixes']],
+        'syntax_not_checked': a['unchecked'],
         'log_lines': len(events),
         'error_lines': len(a['errors']),
         'timeline': [dict(zip(('id', 'time', 'level', 'text'), events[i])) for i in keep],
@@ -121,7 +126,7 @@ def handle(message, tool=TOOL, run=investigate):
         reply['result'] = {
             'protocolVersion': wanted if wanted in VERSIONS else VERSIONS[0],
             'capabilities': {'tools': {}},
-            'serverInfo': {'name': 'autopsy', 'title': 'AUTOPSY X', 'version': '0.2.0'}}
+            'serverInfo': {'name': 'autopsy', 'title': 'AUTOPSY X', 'version': '0.3.0'}}
     elif method == 'ping':
         reply['result'] = {}
     elif method == 'tools/list':

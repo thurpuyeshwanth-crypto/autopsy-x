@@ -21,6 +21,79 @@ class Tests(unittest.TestCase):
         self.assertIn('started',r['events'][0][-1])
         self.assertFalse(r['diff'])
 
+    def test_dot_typed_for_a_comma(self):
+        code,log = app.sample()['checkout.py'],app.sample()['checkout.log']
+        def problems(name,text): return app.analyse({name:text})['problems']
+        for old,new,line in [('def checkout(pool, order)','def checkout(pool. order)',1),('def save_order(pool, order)','def save_order(pool.order)',5),
+                             ('return save_order(pool, order)','return save_order(pool. order)',2),('return save_order(pool, order)','return save_order(pool.order)',2)]:
+            with self.subTest(new):
+                r = app.investigate({'checkout.py':code.replace(old,new)})
+                self.assertEqual([p[0] for p in r['problems']],[f'checkout.py:{line}'])
+                self.assertIn('comma',r['agents']['Detective']['finding'])
+                self.assertNotEqual(r['cause'],'Insufficient evidence')
+                both = app.investigate({'checkout.py':code.replace(old,new),'checkout.log':log})
+                self.assertEqual(both['problems'],r['problems'])
+                self.assertIn(f'checkout.py:{line}',both['agents']['Recovery engineer']['finding'])
+        self.assertIn('Try: def checkout(pool, order):',problems('a.py','def checkout(pool. order):\n    pass')[0][2])
+        for name,text,lines in [('a.py','import os. sys',[1]),('a.py','x = [1. 2. 3]\r\ndef f(a. b):\r\n    pass',[1,2]),('a.py','print("a". "b")',[1]),
+                                ('a.js','// add\nfunction add(a. b) {}',[2]),('a.js','function add(a.b) {}',[1]),('a.ts','add("x, y",\n  1. 2)',[2]),
+                                ('A.java','int add(int a. int b) {}',[1]),('a.json','{\n "a": 1.\n "b": 2}',[2])]:
+            with self.subTest(text): self.assertEqual([p[0] for p in problems(name,text)],[f'{name}:{n}' for n in lines])
+
+    def test_correct_code_has_no_problems(self):
+        for name,text in [('checkout.py',app.sample()['checkout.py']),('a.py','\ufeffx = 1.5\nself. x = 2'),('a.py','def f(a, b=1, *, c=2): pass\nf(1)\nf(*x)\nf(**x)\nf(a=1)'),
+                          ('a.py','def f(a): pass\ndef g(f): f()'),('a.py','@wrap\ndef f(a): pass\nf()'),('a.py','class A:\n    def f(self, a): pass\nA().f()'),
+                          ('a.js','add(a.b, ...c, 1.5) // see a. b (c. d)\nadd("x. y", `p. q`)\nfunction f(a = b.c, ...d) {}'),('a.json','{"a": 1}\n{"a": 2}'),
+                          ('a.json','{\n// note\n"a": 1}'),('a.jsx','root.render(<p>Saved. Try again</p>)\nrows.map(x => <li>Done. Next</li>)'),('a.json','ERROR not json'),('a.json','')]:
+            with self.subTest(text): self.assertEqual(app.analyse({name:text})['problems'],[])
+
+    def test_suggested_lines(self):
+        for text,wanted in [('def f(a. b):\n    pass',['def f(a, b):']),('class A:\n    def f(self. b):\n        pass',['    def f(self, b):']),
+                            ('def f(a, b): pass\nb = 1\nf(x.b)',['f(x, b)']),('def f(a, b): pass\nf(x.b)',[]),('def save(a, b): pass\nclass A:\n    def go(self):\n        save(self.order)',[]),('def f(a, b): pass\nf(x)',[]),('x = [1. 2. 3]',['x = [1, 2, 3]'])]:
+            with self.subTest(text):
+                a = app.analyse({'a.py':text})
+                self.assertEqual([f[1] for f in a['fixes']],wanted)
+                self.assertEqual(a['cleared'],['a.py'] if wanted else [])
+        self.assertEqual(app.analyse({'a.py':'login(password="hunter22". b)'},app.models.redact)['fixes'],[])
+
+    def test_confidence(self):
+        def causes(files): return [(c['name'],c['level']) for c in app.analyse(files)['causes']]
+        self.assertEqual(causes(app.sample()),[('Possible connection leak','Medium'),('Slow work or a small pool','Weak')])
+        self.assertEqual(causes({'a.log':'File "a.py", line 1\nKeyError: 1\nTimeoutError: x','a.py':'d[1]'}),[('Missing key','Strong'),('Timeout','Weak')])
+        later = 'Timeout'+'Error: x\nTraceback\n  File "a.py", line 1, in f\nKeyError: 1'
+        self.assertEqual(causes({'a.log':later,'a.py':'d[1]'}),[('Timeout','Medium'),('Missing key','Weak')])
+        self.assertEqual(causes({'a.log':'KeyError: 1'}),[('Missing key','Medium')])
+        self.assertEqual(causes({'a.py':'def f(a. b): pass'}),[('Syntax or build error','Strong')])
+        self.assertEqual(causes({'a.py':'g(a. b)'}),[('Likely coding mistake','Weak')])
+        self.assertEqual(causes({'a.log':'INFO fine'}),[])
+
+    def test_simple_words(self):
+        import autopsy_core
+        self.assertEqual(set(app.plain),set(autopsy_core.guides)|{'Possible connection leak','Slow work or a small pool','Likely coding mistake','Insufficient evidence'})
+        for files in (app.sample(),{'a.log':''},{'a.py':'def f(a. b): pass'},{'a.log':'KeyError: 1'},{'a.log':'ERROR odd'}):
+            words = app.investigate(files)['plain']
+            self.assertEqual(set(words),set(app.roles))
+            self.assertTrue(all(words.values()))
+        with patch('app.models.ask',return_value={}) as ask:
+            app.investigate(app.sample(),'groq/m',True); self.assertIn('new to programming',ask.call_args[0][1])
+            app.investigate(app.sample(),'groq/m'); self.assertNotIn('new to programming',ask.call_args[0][1])
+
+    def test_says_what_was_not_checked(self):
+        r = app.investigate({'a.js':'let x = 1','b.py':'x = 1'})
+        self.assertEqual(r['unchecked'],['a.js'])
+        self.assertIn('not checked for a.js',r['agents']['Code inspector']['finding'])
+
+    @patch('app.online_agents',return_value={})
+    def test_removed_secrets_do_not_look_like_mistakes(self,ask):
+        r = app.investigate({'a.py':'y = W@x.T\n'},'groq/some-model')
+        self.assertEqual(r['problems'],[])
+        r = app.investigate({'a.py':'login(password="hunter22". b)\n'},'groq/some-model')
+        self.assertEqual(len(r['problems']),1)
+        self.assertNotIn('hunter22',str(ask.call_args)+str(r))
+        r = app.investigate({'a.py':'login('+'1, '*90+'password="hunter22". b)\n'},'groq/some-model')  # past the shown part of the line
+        self.assertEqual(len(r['problems']),1)
+        self.assertNotIn('hunter22',str(ask.call_args)+str(r))
+
     def test_leaks(self):
         def flagged(body):
             return len(app.analyse({'x.py':'async def f(self, pool, lock, log):\n'+'\n'.join('    '+l for l in body.split(';'))})['suspects'])
