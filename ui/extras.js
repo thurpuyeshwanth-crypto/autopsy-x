@@ -2,7 +2,7 @@
 
 /* ---------- history: kept in this browser only ---------- */
 const KEEP = 50, FORMAT = 1
-const EMPTY = {events:[], total:0, errors:0, edges:[], suspects:[], notes:[], locations:[], retrieval:[], agents:{}, problems:[], unchecked:[], causes:[], fixes:[], cleared:[], plain:{}, original:'', fixed:'', diff:''}
+const EMPTY = {likely:[], risky:[], events:[], total:0, errors:0, edges:[], suspects:[], notes:[], locations:[], retrieval:[], agents:{}, problems:[], unchecked:[], causes:[], fixes:[], cleared:[], plain:{}, original:'', fixed:'', diff:''}
 let caseId = ''                                  // the saved case on screen
 const archive = {
   db:null,
@@ -176,7 +176,7 @@ function printable() {
     corrected().map(([file, before, after]) => section(`Suggested change in ${file}`, compare(before, after))),
     r.demo && section('Prepared repair', compare(r.original, r.fixed)),
     a?.patch && section(`Repair suggested by ${engineName(a.engine)}`, twin ? compare(dedent(twin.text), dedent(a.patch), {from:twin.line}) : el('pre', {}, a.patch), el('p', {className:'small'}, 'Nobody has run this code.')),
-    shown.length > 0 && section('Warnings and errors in order', el('table', {}, el('tbody', {}, shown.slice(0, 20).map(e => el('tr', {}, el('td', {className:'when'}, e[1].slice(11, 19) || place(e[0])), el('td', {}, e[1] ? e[3].replace(e[1], '').trim() : e[3]))))), shown.length > 20 && el('p', {className:'small'}, `The first 20 of ${shown.length} are shown.`)),
+    shown.length > 0 && section('Warnings and errors in order', el('table', {}, el('tbody', {}, shown.slice(0, 20).map(e => el('tr', {}, el('td', {className:'when'}, clock(e[1]) || place(e[0])), el('td', {}, e[1] ? e[3].replace(e[1], '').trim() : e[3]))))), shown.length > 20 && el('p', {className:'small'}, `The first 20 of ${shown.length} are shown.`)),
     r.notes.length > 0 && section('Notes', r.notes.map(t => el('p', {}, t))),
     el('p', {className:'small end'}, 'Check every finding by hand before acting on it.')]
 }

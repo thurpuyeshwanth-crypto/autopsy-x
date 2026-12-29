@@ -74,6 +74,7 @@ FastAPI serves a plain HTML/JS interface from the ui folder.
 - **History:** each investigation is saved in the browser (IndexedDB) with a copy of its files, the newest 50 at most. It never leaves the computer. It belongs to one address, so it looks empty if the app starts on another port. Delete entries on the Files page.
 - **Folders:** drop one anywhere. Up to 30 files and 480 KB are taken: logs first, then the code they name, then the newest code. Dependency and build folders are skipped.
 - **Evidence levels:** Strong, Medium or Weak come from fixed rules in `weigh()` in plugin/autopsy_core.py. They say how directly the files support a cause and are not a probability.
+- **Likely lines:** when a log gives no line number, up to three Python lines able to raise that error are shown as likely, not proven. With more candidates none is named.
 - **Repair:** the original and the suggested code stand side by side. A model's answer is compared only when it names one function in your files. The simple comma repairs are checked again, but nothing is run.
 - **PDF:** Report, then Save as PDF, opens the browser's print window.
 - **Beginner mode:** explains the rules' findings in simple words, and asks an AI model to do the same on the next run.

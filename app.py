@@ -68,7 +68,7 @@ def bare_code(text):
 
 def clean(out, context):
     """Keep the expected fields as text, and only evidence IDs that exist."""
-    ids = {x[0] for x in context['records']+context['retrieval']+context['failing_code']}
+    ids = {x[0] for x in context['records']+context['retrieval']+context['failing_code']+context.get('likely_code',[])}
     row = {k:out[k] if isinstance(out[k],str) else json.dumps(out[k]) for k in ('finding','patch','test') if out.get(k)}
     row.update({k:bare_code(row[k]) for k in ('patch','test') if k in row})
     return dict(row,evidence=[i for i in out['evidence'] if isinstance(i,str) and i in ids])
@@ -91,13 +91,16 @@ def simple_words(a):
         return '{} line {}'.format(*at.rsplit(':',1))
     errors,problems,locations,suspects = a['errors'],a['problems'],a['locations'],a['suspects']
     main = a['causes'][0] if a['causes'] else dict(name='Insufficient evidence',meaning=plain['Insufficient evidence'][0],step=plain['Insufficient evidence'][1])
+    guess = a['likely']
+    clock = re.search(r'\d\d:\d\d:\d\d',errors[0][1]) if errors else None
+    lost = 'it comes back only if nothing fails' if suspects and 'only if' in suspects[0] else 'no line gives it back'
     sure = {'Strong':'The evidence for this is strong.','Medium':'This is likely, but not certain.','Weak':'This is only a guess to check.'}.get(main.get('level'),'')
     fix = a['fixes'][0] if a['fixes'] else None
     broken = bool(problems) and problems[0][1]=='Syntax or build error'
     return dict(zip(roles,[
         f"There {'is' if broken else 'may be'} a mistake in {place(problems[0][0])}." if problems else f'The first error in the log is in {place(errors[0][0])}. An error line is the program saying what went wrong.' if errors else 'Nothing in these files says that something failed.',
-        f'Look at {place(problems[0][0])} first.' if problems else f'The program stopped at {place(locations[-1][0])}. Start reading there.' if locations else f"A connection is taken in {place(suspects[0].split(' · ')[0])}, and no line gives it back." if suspects else 'No line in the code stands out.',
-        (f'The log is a diary of the program, oldest line first. The first error came at {errors[0][1][11:19]}.' if errors[0][1] else 'The log is a diary of the program. Read it from top to bottom: the first error matters most.') if errors else 'There is no error in the log to put in order.',
+        f'Look at {place(problems[0][0])} first.' if problems else f'The program stopped at {place(locations[-1][0])}. Start reading there.' if locations else f"A connection is taken in {place(suspects[0].split(' · ')[0])}, and {lost}." if suspects else f'The log gives no line number, but {place(guess[0][0])} could cause this. Look there first.' if guess else 'No line in the code stands out.',
+        (f'The log is a diary of the program, oldest line first. The first error came at {clock[0]}.' if clock else 'The log is a diary of the program. Read it from top to bottom: the first error matters most.') if errors else 'There is no error in the log to put in order.',
         f"{main['meaning']} {sure}".strip(),
         f"{'Try changing' if broken else 'If this is a slip, change'} {place(fix[0])} to: {fix[1].strip()[:200]}" if fix else main['step']]))
 
@@ -112,12 +115,12 @@ def investigate(files, model='', simple=False):
     faults = [f'{at}: {message}' for at,_,message,_ in problems]
     unread = f"Syntax was not checked for {', '.join(unchecked[:5])}{' and others' if len(unchecked)>5 else ''}. AUTOPSY does that for Python and JSON only." if unchecked else ''
     baseline = [errors[0][3] if errors else faults[0] if faults else 'No explicit error marker found.',
-                '\n'.join(faults+[f'The error points to {at}: {code}' for at,code in locations[:5]]+suspects+([unread] if unread else [])) or f'{len(edges)} calls mapped. No syntax error or obvious acquire/release imbalance detected.',
-                f'{dated} timestamped events. Undated lines stay with the line above them.' if (dated := sum(bool(e[1]) for e in events)) else 'The log lines carry no times, so they are kept in file order.',
+                '\n'.join(faults+[f'The error points to {at}: {code}' for at,code in locations[:5]]+[f'{at} could cause this error: {code}' for at,code in a['likely']]+suspects+a['risky']+([unread] if unread else [])) or f'{len(edges)} calls mapped. No syntax error or obvious acquire/release imbalance detected.',
+                f'{dated} timestamped events. Undated lines stay with the line above them.' if (dated := sum(bool(e[1]) for e in events)) else 'There are no log lines to put in order.' if not events else 'The log lines carry no times, so they are kept in file order.',
                 cause+'. '+('Slow operations or a small pool could also cause timeouts.' if pool else 'Verify against the failing input.'),
                 '\n'.join(['First fix '+faults[0],repair]) if faults and refs else repair]
     records = (events[:5]+errors[-5:]) if len(events)>10 else events
-    context = dict(records=records,retrieval=refs+evidence,static=suspects[:3],calls=edges[:6],failing_code=locations+[[at,line] for at,_,_,line in problems],code_problems=faults,previous={})
+    context = dict(records=records,retrieval=refs+evidence,static=(suspects+a['risky'])[:3],likely_code=a['likely'],calls=edges[:6],failing_code=locations+[[at,line] for at,_,_,line in problems],code_problems=faults,previous={})
     results, online = {}, {}
     if models.split(model):
         context.update(rule_based_lead=cause,source={k:v[:6000] for k,v in files.items() if k.lower().endswith(SOURCES)})
@@ -141,7 +144,7 @@ def investigate(files, model='', simple=False):
         results[role] = row
     original = files['checkout.py'] if demo else ''
     fixed = original.replace('    return conn.write(order)','    try:\n        return conn.write(order)\n    finally:\n        pool.release(conn)')
-    return dict(demo=demo,causes=a['causes'],fixes=a['fixes'],cleared=a['cleared'],plain=simple_words(a),problems=problems,unchecked=unchecked,cause=cause,events=events[:200]+(events[-50:] if len(events)>250 else events[200:]),total=len(events),errors=len(errors),edges=edges,suspects=suspects,notes=notes,locations=locations,retrieval=refs+evidence,agents=results,original=original,fixed=fixed,diff=''.join(difflib.unified_diff(original.splitlines(True),fixed.splitlines(True),'a/checkout.py','b/checkout.py')),seconds=round(time.monotonic()-start,3))
+    return dict(demo=demo,likely=a['likely'],risky=a['risky'],causes=a['causes'],fixes=a['fixes'],cleared=a['cleared'],plain=simple_words(a),problems=problems,unchecked=unchecked,cause=cause,events=events[:200]+(events[-50:] if len(events)>250 else events[200:]),total=len(events),errors=len(errors),edges=edges,suspects=suspects,notes=notes,locations=locations,retrieval=refs+evidence,agents=results,original=original,fixed=fixed,diff=''.join(difflib.unified_diff(original.splitlines(True),fixed.splitlines(True),'a/checkout.py','b/checkout.py')),seconds=round(time.monotonic()-start,3))
 
 class Pool:
     busy = 0

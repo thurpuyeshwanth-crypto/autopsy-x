@@ -67,6 +67,30 @@ class Tests(unittest.TestCase):
         self.assertEqual(causes({'a.py':'g(a. b)'}),[('Likely coding mistake','Weak')])
         self.assertEqual(causes({'a.log':'INFO fine'}),[])
 
+    def test_logs_without_dates_or_line_numbers(self):
+        for error,code,cause,at in [
+            ("ValueError: invalid order\n10:00:03 ERROR TimeoutError: connection pool exhausted",'def save(pool, o):\n    c = pool.acquire()\n    r = c.write(o)\n    pool.release(c)\n    return r','Possible connection leak','a.py:2'),
+            ('ZeroDivisionError: division by zero','def average(total, count):\n    return total / count','Zero denominator','a.py:2'),
+            ("FileNotFoundError: No such file or directory: 'settings.json'",'x = open("other.txt")\nwith open("settings.json") as f: pass','Missing file','a.py:2'),
+            ("ValueError: invalid literal for int() with base 10: 'unknown'",'def parse(text):\n    return int(text)','Invalid data','a.py:2'),
+            ('IndexError: list index out of range','def first(items: list[int]):\n    return items[0]','Index out of range','a.py:2'),
+            ("KeyError: 'sku'",'a = d["name"]\nb = d["sku"]','Missing key','a.py:2')]:
+            with self.subTest(error):
+                r = app.investigate({'a.log':'10:00:01 INFO start\n10:00:02 ERROR '+error,'a.py':code})
+                self.assertEqual((r['cause'],r['events'][1][1]),(cause,'10:00:02'))
+                self.assertEqual([l[0] for l in r['likely']] or [r['suspects'][0].split(' · ')[0]],[at])
+                self.assertIn('Medium',[c['level'] for c in r['causes']])
+                self.assertTrue(r['suspects'] or 'only one line' in r['causes'][0]['why'])
+                self.assertNotIn('no times',r['agents']['Timeline investigator']['finding'])
+        self.assertEqual(app.analyse({'a.log':'ZeroDivisionError','a.py':'a/b\n'*4})['likely'],[])  # four candidates would be a guess
+
+    def test_release_that_an_error_skips(self):
+        def risky(body): return len(app.analyse({'x.py':'def f(pool):\n'+'\n'.join('    '+l for l in body.split(';'))})['risky'])
+        self.assertEqual(risky('c = pool.acquire();c.write(1);pool.release(c)'),1)
+        for body in ('c = pool.acquire();try:;    c.write(1);finally:;    pool.release(c)','c = pool.acquire();pool.release(c)','with pool.acquire() as c: c.write(1)',
+                     'c = pool.acquire();try:;    c.write(1);    pool.release(c);except Exception:;    pool.release(c)'):
+            with self.subTest(body): self.assertEqual(risky(body),0)
+
     def test_simple_words(self):
         import autopsy_core
         self.assertEqual(set(app.plain),set(autopsy_core.guides)|{'Possible connection leak','Slow work or a small pool','Likely coding mistake','Insufficient evidence'})

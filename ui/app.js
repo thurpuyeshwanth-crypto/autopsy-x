@@ -78,6 +78,7 @@ function show(next, animate) {
 
 /* ---------- film: the files themselves ---------- */
 const BROKEN = 'Syntax or build error'
+const ONLYIF = 'only if nothing fails', clock = t => /\d\d:\d\d:\d\d/.exec(t)?.[0] || ''
 const kindOf = () => r.problems[0]?.[1]
 function marks() {
   const m = {}
@@ -91,16 +92,18 @@ function marks() {
     const i = r.events.indexOf(from), says = /(Error|Exception|panic|fatal)\b/i, said = i < 0 ? first : says.test(from[3]) ? from : (/^\s*File "/.test(from[3]) ? r.events.slice(i, i + 40) : r.events.slice(Math.max(0, i - 40), i).reverse()).find(e => says.test(e[3])) || first
     note(ref, 'The error points here', [said && `The log says: ${said[3].slice(0, 220)}`, r.cause != kindOf() && simple(r.cause)], from?.[0])
   }
-  for (const s of r.suspects) { const p = /^(.*:\d+) · (\S+) /.exec(s); if (p) note(p[1], 'No release found for this connection', [`${p[2]} takes something here that must be given back, and no line in this function does so. If another function gives it back, this is fine.`, simple('Possible connection leak')]) }
+  for (const [ref] of r.likely) note(ref, 'This line could cause the error', [first && `The log says: ${first[3].slice(0, 220)}`, 'The log gives no line number, so this comes from reading the code. It is not proven.', simple(r.cause)])
+  for (const s of r.suspects) { const p = /^(.*:\d+) · (\S+) /.exec(s); if (p) s.includes(ONLYIF) ? note(p[1], 'Not given back if something fails', [`${p[2]} gives this back further down. If a line in between fails, that part is skipped and the connection is lost. A finally block always runs.`, simple('Possible connection leak')]) :
+    note(p[1], 'No release found for this connection', [`${p[2]} takes something here that must be given back, and no line in this function does so. If another function gives it back, this is fine.`, simple('Possible connection leak')]) }
   if (first && !Object.keys(m).length) note(first[0], 'The first error', [cause(r.cause)?.why, simple(r.cause)])
   return m
 }
 /* The line that best shows the failure. */
-const proof = () => r && (r.problems[0]?.[0] || r.locations[0]?.[0] || Object.keys(marks())[0] || r.events.find(e => e[2] == 'error')?.[0])
+const proof = () => r && (r.problems[0]?.[0] || r.locations[0]?.[0] || r.likely[0]?.[0] || Object.keys(marks())[0] || r.events.find(e => e[2] == 'error')?.[0])
 /* Light colouring for source code: comments, text, common keywords. Times in a log are dimmed. */
 const WORDS = 'abstract|and|as|async|await|begin|break|case|catch|class|const|continue|def|defer|do|elif|else|end|enum|except|export|extends|false|final|finally|fn|for|from|fun|func|function|go|guard|if|impl|import|in|interface|is|lateinit|let|match|module|mut|namespace|new|nil|none|not|null|or|override|package|private|protected|pub|public|raise|return|self|static|struct|super|switch|this|throw|throws|true|try|type|undefined|union|use|using|val|var|void|when|while|with|yield|select|update|insert|set|where|commit'
 function paint(name, text) {
-  if (isLog(name)) { const m = /^\s*\[?\d{4}-\d\d-\d\d[T ][\d:.,]+(?:Z|[+-]\d\d:?\d\d)?\]?/.exec(text); return m ? [el('s', {}, m[0]), text.slice(m[0].length)] : [text] }
+  if (isLog(name)) { const m = /^\s*\[?(?:\d{4}-\d\d-\d\d[T ])?\d\d:[\d:.,]+(?:Z|[+-]\d\d:?\d\d)?\]?/.exec(text); return m ? [el('s', {}, m[0]), text.slice(m[0].length)] : [text] }
   if (text.length > 400) return [text]
   const hash = /\.(py|rb|sh|bash|ps1|pl|pm|r|jl|ex|exs|ya?ml|toml|tf)$/i.test(name), note = hash ? '#.*' : /\.(sql|lua|hs)$/i.test(name) ? '--.*' : '\\/\\/.*|\\/\\*.*'
   const find = new RegExp(`(${note})|("(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*'|\`[^\`]*\`)|\\b(${WORDS})\\b`, 'gi'), out = []
@@ -129,7 +132,7 @@ $('column').onpointermove = e => {
   const i = Spine.near(e.clientY), line = keyLine(bones[i]), box = $('column').getBoundingClientRect()
   Spine.light(i); Spine.turn((e.clientX - box.left) / box.width - .5)
   $('tip').classList.toggle('on', !!line)
-  if (line) { $('tip').textContent = (bones[i].length > 1 ? `${count(bones[i].length, 'line')} from ${place(bones[i][0][0])}: ` : `${place(line[0])}: `) + line[2].replace(/^\s*\[?\d{4}-\d\d-\d\d[T ][\d:.,]+Z?\]?\s*/, '').slice(0, 130); $('tip').style.transform = `translateY(${Math.round(Spine.rowY(i) - box.top - 18)}px)` }
+  if (line) { $('tip').textContent = (bones[i].length > 1 ? `${count(bones[i].length, 'line')} from ${place(bones[i][0][0])}: ` : `${place(line[0])}: `) + line[2].replace(/^\s*\[?(?:\d{4}-\d\d-\d\d[T ])?\d\d:[\d:.,]+Z?\]?\s*/, '').slice(0, 130); $('tip').style.transform = `translateY(${Math.round(Spine.rowY(i) - box.top - 18)}px)` }
 }
 $('column').onpointerleave = () => { Spine?.light(-1); Spine?.turn(0); $('tip').classList.remove('on') }
 $('column').onclick = e => { const line = Spine && keyLine(bones[Spine.near(e.clientY)]); if (line) jump(line[0]) }
@@ -363,7 +366,7 @@ const draw = {
     const leak = r.cause == 'Possible connection leak' && /^(.*):(\d+) · (\S+) /.exec(r.suspects[0] || '')
     const firstError = r.events.find(e => e[2] == 'error')
     const codeAt = ref => { const [n, l] = splitRef(ref); return (files[n] || '').split(/\r?\n/)[l - 1]?.trim() || '' }
-    const spots = r.locations.length ? r.locations.slice(0, 4) : leak ? [[`${leak[1]}:${leak[2]}`, codeAt(`${leak[1]}:${leak[2]}`)]] : []
+    const spots = r.locations.length ? r.locations.slice(0, 4) : leak ? [[`${leak[1]}:${leak[2]}`, codeAt(`${leak[1]}:${leak[2]}`)]] : r.likely
     const kind = r.problems[0]?.[1], same = r.cause == kind, listed = new Set(r.problems.map(p => p[0]))
     const clean = r.unchecked.length ? ` The syntax of ${r.unchecked.join(', ')} was not checked, because AUTOPSY does that for Python and JSON only.` : Object.keys(files).some(n => /\.(py|json)$/i.test(n)) ? ' The code has no syntax errors.' : ''
     const level = name => { const c = r.causes.find(x => x.name == name); return c && el('p', {className:'level'}, el('b', {}, `${c.level} evidence.`), ' ' + c.why) }
@@ -376,7 +379,8 @@ const draw = {
         r.problems.flatMap(([ref,, why, code]) => [pointer(ref, code), el('p', {className:'why'}, why)]), same && spots.filter(([ref]) => !listed.has(ref)).map(([ref, code]) => pointer(ref, code))),
       !same && el('div', {className:'slab' + (!kind && (spots.length || firstError) ? ' hit' : '')}, el('h2', {}, r.cause),
       kind && el('p', {className:'lead'}, 'This is what the log shows.'),
-      el('p', {className:'lead'}, leak ? `${leak[3]} takes a connection, and no line gives it back.` :
+      el('p', {className:'lead'}, leak ? (r.suspects[0].includes(ONLYIF) ? `${leak[3]} gives its connection back only if nothing fails. An error came first, so the release was probably skipped.` : `${leak[3]} takes a connection, and no line gives it back.`) :
+        r.likely.length ? `The log gives no line number. ${r.likely.length == 1 ? 'This line' : 'One of these lines'} could cause the error.` :
         spots.length ? (tied ? `The error points to ${spots.length == 1 ? 'this line' : 'these lines'}.` : `The log names ${spots.length == 1 ? 'this line' : 'these lines'}, but perhaps for a different error.`) :
         firstError ? ['The first error is at ', refLink(firstError[0]), '. No uploaded code matches it.'] :
         r.errors ? 'The errors are in the middle of a long log, and no uploaded code matches them. Cut the log down to the part around the failure.' : `No error lines were found in these files.${clean}${Object.keys(files).some(n => /^pasted.*\.log$/.test(n)) ? ' The pasted text was read as a log. If it is code, add it as a file with its own ending, such as .py or .java.' : ' If it still fails, run it and add the error message.'}`), simple(r.cause), level(r.cause),
@@ -386,7 +390,7 @@ const draw = {
         reading && el('p', {className:'reading'}, el('span', {}, `${reading.name} is reading the evidence. Until then, this is the answer from the rules.`), el('b', {id:'elapsed', 'aria-hidden':'true'}, '0 s')),
         el('dl', {className:'steps'}, Object.entries(r.agents).map(([role, a]) => el('div', {},
           el('dt', {}, el('h3', {}, ROLES[role] || role), el('small', {}, `${role}, ${engineName(a.engine)}`)),
-          el('dd', {}, finding(role, a).replace(/^\d{4}-\d\d-\d\d[T ][\d:.]+Z?\s*/, ''), a.evidence?.length && el('div', {className:'refs'}, a.evidence.map(refLink)),
+          el('dd', {}, finding(role, a).replace(/^(?:\d{4}-\d\d-\d\d[T ])?\d\d:[\d:.]+Z?\s+/, ''), a.evidence?.length && el('div', {className:'refs'}, a.evidence.map(refLink)),
             role == 'Recovery engineer' && (r.demo || a.patch || r.fixes.length > 0) && el('div', {className:'refs'}, button('See the repair', () => show('repair', true), 'link'))))))),
       el('p', {className:'note'}, `Read ${count(r.total, 'log line')} and found ${count(r.errors, 'error line')}. ` +
         (Object.keys(files).some(n => n.endsWith('.py')) ? `Mapped ${count(r.edges.length, 'Python call')}.` : '')),
@@ -399,13 +403,13 @@ const draw = {
   timeline() {
     const n = r.events.length
     if (!n) return [el('h2', {}, 'What happened, in order'), el('p', {className:'lead'}, 'There are no log lines to order. Add a .log or .txt file.')]
-    const seconds = e => e[1] ? Date.parse(e[1].replace(' ', 'T').replace(/Z?$/, 'Z')) / 1000 : null
+    const seconds = e => e[1] ? Date.parse((/^\d\d:/.test(e[1]) ? '1970-01-01T' : '') + e[1].replace(' ', 'T').replace(',', '.').replace(/Z?$/, 'Z')) / 1000 : null
     let last = null
     const rows = r.events.map(e => {
       const now = seconds(e), gap = now != null && last != null ? Math.round(now - last) : 0
       if (now != null) last = now
       return el('li', {}, el('button', {type:'button', className:e[2], onclick:() => jump(e[0])},
-        el('time', {}, e[1] ? e[1].slice(11, 19) : '', gap > 0 && el('small', {}, gap < 120 ? `+${gap} s` : `+${Math.round(gap / 60)} min`)),
+        el('time', {}, clock(e[1]), gap > 0 && el('small', {}, gap < 120 ? `+${gap} s` : `+${Math.round(gap / 60)} min`)),
         el('em', {}, {error:'Error', warn:'Warning', info:''}[e[2]]), el('span', {}, e[3].replace(e[1], '').replace(/^[\s[]*(INFO|DEBUG|TRACE|WARN(ING)?|ERROR|FATAL|CRITICAL)\b[\]:\s]*/, '').trim() || e[3])))
     })
     const bars = r.events.map(e => el('i', {className:e[2]})), caption = el('p', {className:'caption', 'aria-hidden':'true'}), list = el('ul', {className:'events'})
@@ -492,7 +496,7 @@ function save(name, text) {
 function report() {
   return ['# AUTOPSY X / ' + (r.demo ? 'Sample incident' : 'Local incident'), new Date().toISOString(), Object.keys(files).join(', '), '## Preliminary diagnosis', r.cause,
     ...r.causes.map(c => `${c.level} evidence: ${c.name}. ${c.why}`),
-    ...r.problems.map(([ref, kind, why, code]) => `${ref}  ${code}\n${kind}: ${why}`), ...r.locations.map(([ref, code]) => `${ref}  ${code}`), ...r.suspects, ...r.notes,
+    ...r.problems.map(([ref, kind, why, code]) => `${ref}  ${code}\n${kind}: ${why}`), ...r.locations.map(([ref, code]) => `${ref}  ${code}`), ...r.likely.map(([ref, code]) => `${ref}  ${code}\nThis line could cause the error. It is not proven.`), ...r.suspects, ...r.risky, ...r.notes,
     ...Object.entries(r.agents).map(([k, v]) => [`## ${k} (${v.engine})`, finding(k, v), (v.evidence || []).join(', '), v.patch, v.test].filter(Boolean).join('\n')),
     '## Timeline (up to 250 entries)', ...r.events.map(e => e[0] + ' ' + e[3]), '## Retrieved evidence', ...r.retrieval.map(x => x.join('\n')), r.diff && '## Reference repair\n' + r.diff,
     r.demo && '## Reference replay\n' + (verification ? JSON.stringify(verification, null, 2) : 'Not run'), 'Review all generated suggestions manually.'].filter(Boolean).join('\n\n')

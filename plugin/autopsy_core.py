@@ -115,7 +115,7 @@ def diagnose(errors):
     return list(dict.fromkeys(k for k in found if k))
 
 def unreleased(f):
-    """Acquire calls in a function that neither a with block nor a matching release cleans up."""
+    """Acquire calls in a function that nothing cleans up, and those whose release is skipped when a call in between fails."""
     nodes = list(ast.walk(f))
     calls = [n for n in nodes if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute)]
     managed = {id(n) for w in nodes if isinstance(w,(ast.With,ast.AsyncWith)) for item in w.items for n in ast.walk(item.context_expr)}
@@ -129,7 +129,39 @@ def unreleased(f):
     bare = {owner for owner,args in releases if not args}
     def released(c):
         return bool(names.get(id(c),set()) & named) or ast.unparse(c.func.value) in bare
-    return [c for c in calls if c.func.attr in ('acquire','getconn') and id(c) not in managed and not released(c)]
+    safe = {id(n) for t in nodes if isinstance(t,ast.Try) for part in [*t.finalbody,*t.handlers] for n in ast.walk(part)}
+    closing = [c for c in calls if c.func.attr in ('release','putconn','close')]
+    def skippable(c):
+        mine = names.get(id(c),set())|{ast.unparse(c.func.value)}
+        ends = [r for r in closing if mine & {ast.unparse(r.func.value),*(ast.unparse(a) for a in [*r.args,*(k.value for k in r.keywords)])}]
+        if not ends or any(id(r) in safe for r in ends):
+            return False
+        last = max(r.lineno for r in ends)
+        return any(isinstance(n,(ast.Call,ast.Raise)) and c.lineno<n.lineno<last for n in nodes)
+    taken = [c for c in calls if c.func.attr in ('acquire','getconn') and id(c) not in managed]
+    return [c for c in taken if not released(c)],[c for c in taken if released(c) and skippable(c)]
+
+def could_raise(cause, line, trees):
+    """Python lines able to raise this error, for logs that give no line number. None if there are more than three, which would be guessing."""
+    quoted = re.findall(r"'([^']+)'",line)
+    def fits(n):
+        name = ast.unparse(n.func).split('.')[-1] if isinstance(n,ast.Call) else ''
+        if cause=='Zero denominator':
+            return isinstance(n,ast.BinOp) and isinstance(n.op,(ast.Div,ast.FloorDiv,ast.Mod)) and not isinstance(n.right,ast.Constant) and not isinstance(n.left,(ast.Constant,ast.JoinedStr))
+        if cause=='Missing file':
+            texts = [x.value for x in ast.walk(n) if isinstance(x,ast.Constant) and isinstance(x.value,str)] if name in ('open','read_text','read_bytes') else []
+            return bool(name in ('open','read_text','read_bytes') and (not quoted or any(t and quoted[0].endswith(t) for t in texts) or not any(re.search(r'[./]',t) for t in texts)))
+        if cause=='Invalid data':
+            return isinstance(n,ast.Call) and (name in ('int','float') if 'invalid literal' in line else name in ('loads','load','json') if 'JSON' in line else name in ('decode','read','read_text') if 'Unicode' in line else False)
+        if not isinstance(n,ast.Subscript) or not isinstance(n.ctx,ast.Load) or isinstance(n.slice,ast.Slice):
+            return False
+        text = isinstance(n.slice,ast.Constant) and isinstance(n.slice.value,str)
+        return cause=='Index out of range' and not text or cause=='Missing key' and (text and n.slice.value in quoted or not isinstance(n.slice,ast.Constant))
+    found = []
+    for name,tree in trees.items():
+        hints = {id(x) for n in ast.walk(tree) for h in (getattr(n,'annotation',None),getattr(n,'returns',None)) if isinstance(h,ast.AST) for x in ast.walk(h)}  # list[int] is a type, not a lookup
+        found += sorted({(name,n.lineno) for n in ast.walk(tree) if id(n) not in hints and fits(n)})
+    return found if len(found)<=3 else []
 
 def stop(src, parse):
     """Line, column and reason where the parser gives up, or None if it reads everything."""
@@ -269,7 +301,7 @@ def near_first(events, errors):
     start, end = ids.index(named[0][1]), ids.index(later)
     return events[:next((i for i in range(start+1,end) if 'Traceback' in events[i][3]),end)]  # Python names the lines before the error
 
-def weigh(problems, errors, locations, suspects):
+def weigh(problems, errors, locations, suspects, risky=(), earlier=None, guesses=()):
     """Every possible cause with how well the evidence supports it: Strong, Medium or Weak. The order is the order to check them."""
     causes = []
     def add(name, level, why, evidence):
@@ -290,12 +322,16 @@ def weigh(problems, errors, locations, suspects):
         if i:
             add(name,'Weak',f'It appears only after "{order[0]}", so it may be a result of that.',lines)
         elif name=='Pool exhaustion' and suspects:
-            add('Possible connection leak','Medium','The log shows no free connections, and the code takes one without giving it back.',[*lines[:3],*(s.split(' · ')[0] for s in suspects[:2])])
+            add('Possible connection leak','Medium','An error came before the connections ran out, and the code gives its connection back only when nothing fails.' if earlier else 'The log shows no free connections, and the code takes one without giving it back.',[*([earlier[0]] if earlier else []),*lines[:2],*(s.split(' · ')[0] for s in suspects[:2])])
             add('Slow work or a small pool','Weak','It would give the same message. These files neither show it nor rule it out.',lines)
+        elif name=='Pool exhaustion' and risky:
+            add(name,'Medium','The log shows no free connections. The code gives them back unless something fails first, and no earlier error is in the log.',[*lines[:3],*(s.split(' · ')[0] for s in risky[:2])])
         elif named[0][0]!=name:
             add(name,'Medium','The log has this known error, but an earlier error line was not recognised.',lines)
         elif locations and name!='Pool exhaustion':
             add(name,'Strong','The first error is a known one, and the log points to a line in your code.',[*lines[:3],*(l[0] for l in locations[:2])])
+        elif guesses:
+            add(name,'Medium',f"The first error is a known one. The log gives no line number, but {'only one line' if len(guesses)==1 else f'{len(guesses)} lines'} in your Python code could cause it.",[*lines[:3],*(l[0] for l in guesses)])
         else:
             add(name,'Medium','The first error is a known one, but the log does not tie it to a line of your code.',lines)
     return causes
@@ -345,7 +381,7 @@ def json_lines(lines):
         return False
 
 def inspect_code(files):
-    edges, suspects, notes = [], [], []
+    edges, suspects, notes, risky, trees = [], [], [], [], {}
     for name, src in files.items():
         if not name.endswith('.py'):
             continue
@@ -354,15 +390,18 @@ def inspect_code(files):
         except (SyntaxError, ValueError, RecursionError):
             notes.append(f'{name} could not be read as Python, so its calls and connection leaks were not checked.')
             continue
+        trees[name] = tree
         for f in ast.walk(tree):
             if not isinstance(f,(ast.FunctionDef,ast.AsyncFunctionDef)):
                 continue
             calls = [n for n in ast.walk(f) if isinstance(n,ast.Call)]
             targets = [ast.unparse(c.func)[:90] for c in calls if isinstance(c.func,(ast.Attribute,ast.Name))]
             edges.extend([[f.name,t,f'{name}:{f.lineno}'] for t in targets])
-            for c in unreleased(f):
+            lost, skipped = unreleased(f)
+            risky += [f'{name}:{c.lineno} · {f.name} gives this resource back only if nothing fails before the release. Put the release in a finally block.' for c in skipped]
+            for c in lost:
                 suspects.append(f'{name}:{c.lineno} · {f.name} acquires a resource without a visible release. Check ownership and context managers.')
-    return edges[:150],suspects[:40],notes
+    return edges[:150],suspects[:40],notes,risky[:40],trees
 
 def retrieve(query, corpus):
     def tokens(s):
@@ -385,7 +424,7 @@ def analyse(files, hide=None):
                 fixes = [f for f in fixes if f[0]!=at]
             problems.append([at,kind,message if safe==full else 'There is a mistake in this line. The details are left out because it holds private data.',safe.strip()[:200]])
         files = shown
-    edges, suspects, notes = inspect_code(files)
+    edges, suspects, notes, risky, trees = inspect_code(files)
     events, chunks = [], {}
     for name,src in files.items():
         lines = src.splitlines()
@@ -394,21 +433,32 @@ def analyse(files, hide=None):
         if name.lower().endswith(SOURCES):
             continue
         stamps = [re.search(r'\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?Z?',line) for line in lines]
+        clocks = [None if any(stamps) else re.match(r'\s*\[?(\d\d:\d\d:\d\d(?:[.,]\d+)?)(?!\S*:)',line) for line in lines]  # without a date these cannot be sorted safely past midnight
         place = next((m[0] for m in stamps if m),'~')  # undated lines, such as stack traces, stay with the line above
         for i,line in enumerate(lines,1):
             if not line.strip(): continue
             stamp = stamps[i-1]
             place = stamp[0] if stamp else place
-            events.append((place.replace(' ','T'),[f'{name}:{i}',stamp[0] if stamp else '',level_of(line[:450]),line[:450]]))
+            events.append((place.replace(' ','T'),[f'{name}:{i}',stamp[0] if stamp else clocks[i-1][1] if clocks[i-1] else '',level_of(line[:450]),line[:450]]))
     events = [e for _,e in sorted(events,key=lambda x:x[0])]
     errors = [e for e in events if e[2]=='error']
     query = ' '.join(e[3] for e in errors[-8:])
     refs = [[k,guides[k]] for k in diagnose(errors)[:4]]
     evidence = retrieve(query,{k:v for k,v in chunks.items() if k.endswith(':1') or k.rsplit(':',1)[0].lower().endswith(SOURCES)})
     pool = bool(refs) and refs[0][0]=='Pool exhaustion'
+    earlier = next((e for e in errors[:next((i for i,e in enumerate(errors) if signatures['Pool exhaustion'].search(e[3])),0)]),None) if pool else None
+    skipped = bool(risky and earlier and not suspects)  # an error came first, and the code loses a connection when something fails
+    if skipped:
+        suspects, risky = risky, []
     cause = 'Possible connection leak' if pool and suspects else refs[0][0] if refs else 'Insufficient evidence'
     repair = refs[0][1] if refs else 'Collect a timestamped traceback and matching source revision.'
     if problems and not refs:  # nothing in the log explains the failure, but the code does
         cause, repair = problems[0][1], f'{problems[0][0]}: {problems[0][2]}'
     located = locate(files,events)
-    return dict(causes=weigh(problems,errors,locate(files,near_first(events,errors)),suspects),fixes=fixes,cleared=cleared,problems=problems,unchecked=unchecked,cause=cause,repair=repair,pool=pool,events=events,errors=errors,edges=edges,suspects=suspects,notes=notes,refs=refs,evidence=evidence,locations=located)
+    if skipped:
+        repair = 'Put the release in a finally block, so that it runs even when the work fails. Then find out why the earlier error happened.'
+    likely = []
+    if refs and not located and not problems:
+        said = next(e for e in errors if signatures[refs[0][0]].search(e[3]))
+        likely = [[f'{name}:{n}',lines_of(files[name])[n-1].strip()[:200]] for name,n in could_raise(refs[0][0],said[3],trees)]
+    return dict(causes=weigh(problems,errors,locate(files,near_first(events,errors)),suspects,risky,earlier if skipped else None,likely),likely=likely,risky=risky,fixes=fixes,cleared=cleared,problems=problems,unchecked=unchecked,cause=cause,repair=repair,pool=pool,events=events,errors=errors,edges=edges,suspects=suspects,notes=notes,refs=refs,evidence=evidence,locations=located)

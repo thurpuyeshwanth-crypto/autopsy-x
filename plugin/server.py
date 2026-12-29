@@ -107,7 +107,8 @@ def summarise(files):
         'timeline': [dict(zip(('id', 'time', 'level', 'text'), events[i])) for i in keep],
         'timeline_note': f'{len(keep)} of {len(events)} log lines: up to 10 before the first warning or error, then the first and last 20 warnings or errors.',
         'failing_code': [dict(zip(('at', 'code'), l)) for l in a['locations']],
-        'unreleased_resources': a['suspects'],
+        'likely_code': [dict(zip(('at', 'code'), l)) for l in a['likely']],
+        'unreleased_resources': a['suspects'] + a['risky'],
         'calls': [dict(zip(('caller', 'calls', 'at'), e)) for e in a['edges']],
         'notes': a['notes'],
     }
