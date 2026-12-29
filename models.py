@@ -67,14 +67,15 @@ def ask(model, prompt):
     body = json.dumps(dict(model=name, messages=[dict(role='user', content=prompt)])).encode()
     request = urllib.request.Request(PROVIDERS[provider]['url'], body,
                                      {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key, 'User-Agent': 'autopsy-x'})
+    hosted = bool(os.environ.get('VERCEL'))  # a request to the website must finish within a minute
     for attempt in (1, 2):
         try:
-            with urllib.request.urlopen(request, timeout=60) as response:
+            with urllib.request.urlopen(request, timeout=24 if hosted else 60) as response:
                 text = json.loads(response.read())['choices'][0]['message']['content'] or ''
             break
         except urllib.error.HTTPError as e:
             wait = e.headers.get('Retry-After', '') if e.headers else ''
-            if e.code == 429 and attempt == 1 and wait.isdigit() and int(wait) <= 30:
+            if e.code == 429 and attempt == 1 and wait.isdigit() and int(wait) <= (5 if hosted else 30):
                 time.sleep(int(wait))
                 continue
             reason = {400: 'rejected the request. Check the key and model name', 401: 'rejected the key', 403: 'refused access',

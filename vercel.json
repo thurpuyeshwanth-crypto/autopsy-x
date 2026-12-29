@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "outputDirectory": "ui",
-  "functions": { "api/*.py": { "maxDuration": 30 } },
+  "functions": { "api/index.py": { "maxDuration": 60 }, "api/mcp.py": { "maxDuration": 30 } },
   "rewrites": [
     { "source": "/mcp", "destination": "/api/mcp" },
     { "source": "/ui/:file", "destination": "/:file" },

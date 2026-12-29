@@ -50,6 +50,25 @@ class Tests(unittest.TestCase):
         request.assert_not_called()
         self.assertFalse(app.options()['online'])
 
+    @patch('app.time.sleep')
+    @patch('app.models.key_for',return_value='a-key')
+    @patch('app.models.ask',return_value={'Detective':{'finding':'found it','evidence':[]}})
+    def test_website_ai_needs_the_code(self,ask,key,sleep):
+        from types import SimpleNamespace
+        web,model=SimpleNamespace(headers={'content-type':'application/json'}),'groq/openai/gpt-oss-120b'
+        go=lambda **k: app.run(dict(dict(files=app.sample(),model=model),**k),web)['agents']['Detective']['engine']
+        with patch.dict('os.environ',VERCEL='1',AUTOPSY_ACCESS_CODE='short'):
+            self.assertEqual((app.options()['models'],go(code='short')),([],'Rules'))
+        with patch.dict('os.environ',VERCEL='1',AUTOPSY_ACCESS_CODE='a-long-enough-code'):
+            self.assertNotIn('a-long-enough-code',str(app.options()))
+            for wrong in ({},{'code':''},{'code':'a-long-enough-cod'},{'code':None},{'code':['x']}):
+                with self.assertRaises(app.HTTPException): go(**wrong)
+            ask.assert_not_called()
+            self.assertEqual(go(code='a-long-enough-code'),model)
+            for other in ('mistral','groq/some/costly-model'):
+                self.assertEqual(go(model=other,code='a-long-enough-code'),'Rules')
+        self.assertEqual(ask.call_count,1)
+
     def test_empty(self):
         self.assertEqual(app.investigate({'a.log':''})['cause'],'Insufficient evidence')
 

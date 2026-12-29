@@ -1,4 +1,4 @@
-import json, os, re, sys, urllib.error, urllib.request, time, difflib, http.client, socket, threading, webbrowser
+import hmac, json, os, re, sys, urllib.error, urllib.request, time, difflib, http.client, socket, threading, webbrowser
 from pathlib import Path
 try:
     from fastapi import FastAPI, HTTPException, Request
@@ -19,8 +19,19 @@ import models
 app = FastAPI(docs_url=None, redoc_url=None)
 
 def online():
-    """True for the public website on Vercel, which uses rules only so that visitors cannot spend anyone's AI allowance."""
+    """True for the public website on Vercel. AI there needs an access code, so that strangers cannot spend the owner's allowance."""
     return bool(os.environ.get('VERCEL'))
+
+def access_code():
+    """The code set in Vercel. A short one could be guessed, so it counts as none and AI stays off."""
+    code = os.environ.get('AUTOPSY_ACCESS_CODE','').strip()
+    return code if len(code)>=12 else ''
+
+def offered():
+    """The models a visitor may choose."""
+    if not online():
+        return models.choices()
+    return [m for m in models.choices() if m['ready']] if access_code() else []
 
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=['*'] if online() else ['localhost','127.0.0.1','testserver'])
 app.mount('/ui', StaticFiles(directory=root/'ui',check_dir=False))  # on Vercel these files are served without this app
@@ -48,10 +59,16 @@ def agent(model, role, context):
         raise ValueError('Invalid response')
     return clean(out,context)
 
+def bare_code(text):
+    """Code without the Markdown fences, and the words around them, that models sometimes add."""
+    blocks = re.findall(r'^[ \t]*```[^\n]*\n(.*?)(?:^[ \t]*```|\Z)',text,re.S|re.M)
+    return '\n\n'.join(b.strip('\n') for b in blocks) if blocks else text
+
 def clean(out, context):
     """Keep the expected fields as text, and only evidence IDs that exist."""
     ids = {x[0] for x in context['records']+context['retrieval']+context['failing_code']}
     row = {k:out[k] if isinstance(out[k],str) else json.dumps(out[k]) for k in ('finding','patch','test') if out.get(k)}
+    row.update({k:bare_code(row[k]) for k in ('patch','test') if k in row})
     return dict(row,evidence=[i for i in out['evidence'] if isinstance(i,str) and i in ids])
 
 def online_agents(model, context):
@@ -134,7 +151,7 @@ def home():
 
 @app.get('/options')
 def options():
-    return dict(types=LOGS+SOURCES,models=[] if online() else models.choices(),online=online())
+    return dict(types=LOGS+SOURCES,models=offered(),online=online())
 
 @app.get('/sample')
 def example():
@@ -155,7 +172,13 @@ def run(body:dict,request:Request):
         raise HTTPException(400,'Select 1–30 text files, up to 500,000 characters total.')
     if not isinstance(model,str) or not re.fullmatch(r'[\w.:/-]{0,100}',model):
         raise HTTPException(400,'Invalid model name')
-    return investigate(files,'' if online() else model)
+    if online() and model:
+        if model not in [m['id'] for m in offered()]:
+            model = ''
+        elif not hmac.compare_digest(str(body.get('code','')).strip().encode(),access_code().encode()):
+            time.sleep(1)  # slows down guessing
+            raise HTTPException(403,'That access code is not right. The answer from the rules needs no code.')
+    return investigate(files,model)
 
 def page_at(url):
     """The page served at a local address, or None if nothing answers there."""

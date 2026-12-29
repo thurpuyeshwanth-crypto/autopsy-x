@@ -43,7 +43,12 @@ The website and the connector share one address, online since 28 December 2026:
 - https://autopsy-x.vercel.app is the website, for anyone with the link.
 - https://autopsy-x.vercel.app/mcp is the connector. To add it, open claude.ai, then Customize, Connectors, Add custom connector, and choose No sign-in. The Free plan allows one custom connector. Connectors added there also work in the phone apps.
 
-The website uses rules only. app.py sees that it runs on Vercel and ignores every AI model, so visitors can never use your keys. Files sent to it are analysed in memory and not stored.
+Everyone can use the rules on the website. AI there needs an access code, so that strangers cannot use up the free allowance. It stays off until these are set as secrets in the Vercel project, followed by a new deployment:
+
+- AUTOPSY_ACCESS_CODE: at least 12 characters. Shorter ones are ignored and AI stays off.
+- GROQ_API_KEY or GEMINI_API_KEY, or both.
+
+Set each one with `npx.cmd vercel env add NAME --environment production --sensitive --project autopsy-x`, which asks for the value. To stop someone who has the code, change it and deploy again. With an online model, files also go to that service. Files sent to it are analysed in memory and not stored.
 
 .vercelignore lists what is uploaded, which never includes .env, the tests or the benchmark. To put a change online, commit it on main first. Vercel accepts only commits by the owner of the Vercel project, so the website is published from the website branch with that account's name:
 
@@ -52,7 +57,7 @@ The website uses rules only. app.py sees that it runs on Vercel and ignores ever
     npx.cmd vercel deploy --prod --project autopsy-x --yes
     git checkout main
 
-There is no login or usage limit. Add both before offering it to companies or turning on AI models there.
+There is no login or usage limit beyond the access code. Add both before offering it to companies.
 
 ## Three-minute demonstration
 

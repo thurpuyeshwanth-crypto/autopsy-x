@@ -27,6 +27,15 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(r['agents']['Detective']['evidence'], ['main.go:2'])
         self.assertIn('nil', r['agents']['Recovery engineer']['patch'])
 
+    def test_suggested_code_has_no_fences(self):
+        for given, wanted in [('```js\nadd()\n```', 'add()'), ('total.py\n```python\nx = 1\n\ny = 2\n```\nDone.', 'x = 1\n\ny = 2'),
+                              ('```\ncut off', 'cut off'), ('```py\na\n```\ntext\n```py\nb\n```', 'a\n\nb'), ('  x = "```"\n', '  x = "```"\n')]:
+            with self.subTest(given):
+                self.assertEqual(app.bare_code(given), wanted)
+        r, _ = self.run_with(reply(json.dumps({'Recovery engineer': dict(finding='fix', evidence=[], patch='```go\nx()\n```', test='```go\nt()\n```')})))
+        a = r['agents']['Recovery engineer']
+        self.assertEqual((a['patch'], a['test']), ('x()', 't()'))
+
     def test_secrets_are_not_sent(self):
         _, call = self.run_with(reply('{}'))
         sent = call.call_args[0][0].data.decode()

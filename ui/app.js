@@ -240,6 +240,7 @@ function chosen() { return $('engine').value == 'ollama' ? $('model').value.trim
 function engineChanged() {
   const m = engines[$('engine').value]
   $('model').hidden = $('engine').value != 'ollama'
+  $('code').hidden = !(online && m)
   $('privacy').hidden = !m || sentTo == $('engine').value
   $('privacy').textContent = m ? `${m.label.split(' · ')[0]} will receive these files. Passwords and keys are removed first where recognised. ${m.privacy} Do not send confidential files.` : ''
 }
@@ -248,7 +249,7 @@ function busy(on, waiting) { $('run').textContent = waiting ? 'Stop waiting' : o
 
 async function ask(model, signal) {
   let res
-  try { res = await fetch('/investigate', {method:'POST', signal, headers:{'Content-Type':'application/json'}, body:JSON.stringify({files, model})}) }
+  try { res = await fetch('/investigate', {method:'POST', signal, headers:{'Content-Type':'application/json'}, body:JSON.stringify({files, model, code:model ? $('code').value : ''})}) }
   catch (e) { if (e.name == 'AbortError') throw e; throw Error(silent('try again')) }
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw Error(typeof data.detail == 'string' ? data.detail : 'AUTOPSY could not read those files.')
@@ -260,6 +261,7 @@ async function investigate() {
   if (!Object.keys(files).length) { show('files'); return say('Add a log or paste an error first.') }
   const model = chosen()
   if ($('engine').value == 'ollama' && !model) { say('Type the name of the Ollama model to use.'); return $('model').focus() }
+  if (online && model && !$('code').value.trim()) { say('Type the access code to use AI, or choose Rules only.'); return $('code').focus() }
   const mine = ++turn, signal = (stop = new AbortController()).signal
   say(''); busy(true)
   try {
@@ -396,7 +398,7 @@ const draw = {
         }, 'btn main'), button('Save patch', () => save('checkout.patch', r.diff))), checks)
     } else if (!a.patch && !a.test) {
       out.push(el('h2', {}, 'What to try'), el('p', {className:'lead'}, a.finding),
-        a.engine == 'Rules' && el('p', {className:'note'}, online ? 'This website uses fixed rules, so it can point the way but not write the repair.' : 'Rules can only point the way. Choose an AI model at the top and investigate again to get suggested code.'))
+        a.engine == 'Rules' && el('p', {className:'note'}, online && !Object.keys(engines).length ? 'This website uses fixed rules, so it can point the way but not write the repair.' : 'Rules can only point the way. Choose an AI model at the top and investigate again to get suggested code.'))
     }
     if (a.patch || a.test) {
       const code = (title, text) => text && [el('div', {className:'codehead'}, el('h3', {}, title), button('Copy', copy(text))), el('pre', {}, text)]
@@ -497,11 +499,13 @@ function drawCalls(box, info) {
 /* ---------- start ---------- */
 fetch('/options').then(x => x.json()).then(o => {
   types = o.types; $('pickfiles').accept = types.join()
-  online = o.online; $('engine').hidden = online
-  if (online) return view == 'files' && show('files')
+  online = o.online; $('engine').hidden = online && !o.models.length
+  if (online && view == 'files' && !$('bench').hidden) show('files')
   const remote = el('optgroup', {label:'Online, free'}), local = el('optgroup', {label:'On this computer'}, new Option('Ollama model', 'ollama'))
   for (const m of o.models) { engines[m.id] = m; const e = new Option(m.label.replace(' · ', ': ').replace(/openai\/|google\/|z-ai\/|openrouter\/|:free/g, '') + (m.ready ? '' : ' (needs a key)'), m.id); e.disabled = !m.ready; remote.append(e) }
-  $('engine').append(remote, local); engineChanged()
+  if (o.models.length) $('engine').append(remote)
+  if (!online) $('engine').append(local)
+  engineChanged()
 }).catch(e => console.error('Could not set up the model list:', e))
 /* ---------- the opening and the way in ---------- */
 function enter() {
